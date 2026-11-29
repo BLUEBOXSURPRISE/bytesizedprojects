@@ -88,7 +88,7 @@ export async function renderNav(active) {
   const el = document.getElementById('nav');
   if (!el) return;
   const link = (href, label, key) => `<a href="${href}" class="${navActive === key ? 'on' : ''}">${label}</a>`;
-  const base = `<a class="brand" href="/">Voxee <span>1.0</span></a>
+  const base = `<a class="brand" href="/">Voxee <span>1.01</span></a>
     ${link('/editor/', 'Editor', 'editor')}${link('/explore/', 'Explore', 'explore')}`;
   el.innerHTML = base + '<span class="grow"></span>';
   const u = await me();

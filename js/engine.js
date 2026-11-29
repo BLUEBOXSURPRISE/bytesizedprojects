@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-export const VERSION = '1.0';
+export const VERSION = '1.01';
 
 export class LangError extends Error { constructor(line, msg) { super(msg); this.line = line; } }
 
@@ -227,13 +227,20 @@ export function createEngine(view, { onErrors = () => {}, hintText = 'Click here
         break;
       }
       case 'meshtagproperties': {
+        // meshtagproperties(interactable/1) — property first, like fireactionproperties(hide/1).
+        // The old order (1/interactable) and (interactable) for the last mesh still work.
+        const PROPS = ['interactable'];
         let tag, prop;
-        if (args.length === 2) [tag, prop] = args;
-        else if (args.length === 1) [prop] = args;
-        else throw new LangError(line, 'meshtagproperties needs (tag/property), like meshtagproperties(1/interactable)');
+        if (args.length === 2) {
+          [prop, tag] = args;
+          if (!PROPS.includes(prop.toLowerCase()) && PROPS.includes(tag.toLowerCase())) [prop, tag] = [tag, prop];
+        } else if (args.length === 1) [prop] = args;
+        else throw new LangError(line, 'meshtagproperties needs (property/tag), like meshtagproperties(interactable/1)');
+        prop = (prop || '').toLowerCase();
+        if (!PROPS.includes(prop))
+          throw new LangError(line, `Unknown mesh property "${prop}"${suggest(prop, PROPS)}. Try meshtagproperties(interactable/1)`);
         const m = getMesh(tag, line);
-        if ((prop || '').toLowerCase() === 'interactable') m.userData.solid = true;
-        else throw new LangError(line, `Unknown mesh property "${prop}"${suggest((prop || '').toLowerCase(), ['interactable'])}. Try interactable`);
+        if (prop === 'interactable') m.userData.solid = true;
         break;
       }
       case 'setgravityproperties': {

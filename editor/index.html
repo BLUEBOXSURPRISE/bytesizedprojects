@@ -73,7 +73,7 @@
         <li><code>motionproperties(tag/axis/amount)</code> — moves a mesh along X, Y or Z</li>
         <li><code>eventfireproperties(touching/tag) ...</code> — runs the commands after it when that mesh starts touching any other mesh. <code>(touching/tag/othertag)</code> only counts that one other mesh</li>
         <li><code>setgravityproperties(tag/intensity)</code> — the mesh falls (9.8 ≈ Earth, 0 = off) and lands on the floor or on interactable meshes. Moving it up on Y then becomes a jump that height</li>
-        <li><code>meshtagproperties(tag/interactable)</code> — makes a mesh solid: things can't move through it and can stand on it</li>
+        <li><code>meshtagproperties(interactable/tag)</code> — makes a mesh solid: things can't move through it and can stand on it</li>
         <li><code>varproperty(editable/name)</code> — makes a variable (starts at 0)</li>
         <li><code>setvarproperty(value)</code> sets the last variable; <code>setvarproperty(name/value)</code> sets a named one. Use a variable anywhere a number goes: <code>X(velocity)</code>, <code>motionproperties(1/X/velocity)</code></li>
         <li><code>fireactionproperties(hide/tag)</code> / <code>(show/tag)</code> — hidden meshes vanish and can't be touched</li>
