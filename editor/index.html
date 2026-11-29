@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxee Editor</title>
+<link rel="stylesheet" href="/css/site.css">
+<style>
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  #app { flex: 1; display: flex; min-height: 0; }
+  #left { width: 42%; min-width: 320px; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+  #bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  #bar select { background: var(--btn); color: var(--text); border: 1px solid var(--btn-line); border-radius: 6px; padding: 5px 6px; font: inherit; }
+  #fname { color: var(--dim); font: 12px ui-monospace, Menlo, monospace; }
+  #sharebar { display: flex; gap: 6px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #title { flex: 1; min-width: 0; }
+  #banner { padding: 6px 12px; font-size: 13px; background: #1d2234; border-bottom: 1px solid var(--line); }
+  #banner:empty { display: none; }
+  #code { flex: 1; resize: none; border: 0; outline: 0; padding: 14px; background: var(--panel2); color: #e8ecf8;
+          font: 14px/1.55 ui-monospace, Menlo, monospace; tab-size: 2; white-space: pre; }
+  #code.drop { outline: 2px dashed var(--gold); outline-offset: -6px; }
+  #errors { max-height: 30%; overflow: auto; padding: 8px 14px; background: #1f1418; color: var(--red);
+            font: 13px/1.5 ui-monospace, Menlo, monospace; border-top: 1px solid #3a2228; white-space: pre-wrap; }
+  #errors:empty { display: none; }
+  #ok { padding: 6px 14px; background: #142018; color: var(--green); font-size: 12px; border-top: 1px solid #22382a; }
+  details.ref { padding: 8px 14px; background: var(--panel); border-top: 1px solid var(--line); font-size: 13px; max-height: 40%; overflow: auto; }
+  details.ref code { color: var(--gold); }
+  details.ref ul { margin: 6px 0; padding-left: 18px; }
+  #view { flex: 1; }
+  @media (max-width: 800px) {
+    #app { flex-direction: column; }
+    #left { width: auto; min-width: 0; height: 55%; border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<nav id="nav"></nav>
+<div id="app">
+  <div id="left">
+    <div id="bar">
+      <button class="btn" id="newBtn">New</button>
+      <button class="btn" id="loadBtn">Load</button>
+      <button class="btn" id="saveBtn">Save .vx</button>
+      <select id="examples">
+        <option value="">Examples…</option>
+        <option value="/examples/coins.vx">coins.vx</option>
+        <option value="/examples/gravity.vx">gravity.vx</option>
+      </select>
+      <span id="fname">untitled.vx</span>
+      <input id="file" type="file" accept=".vx" hidden>
+    </div>
+    <div id="sharebar">
+      <input class="field" id="title" placeholder="Project title" maxlength="60">
+      <button class="btn primary" id="shareBtn">Share</button>
+    </div>
+    <div id="banner"></div>
+    <textarea id="code" spellcheck="false"></textarea>
+    <div id="errors"></div>
+    <div id="ok">Running ✓</div>
+    <details class="ref">
+      <summary>Commands</summary>
+      <ul>
+        <li><code>createmeshproperties(shape/color/tag)</code> — shapes: sphere, cube, cylinder, cone, capsule, torus, plane</li>
+        <li><code>setpointproperty X(0)Y(0)Z(0)</code> — moves the last mesh; <code>setpointproperty(tag) X()...</code> targets a tag. Empty <code>()</code> = 0</li>
+        <li><code>oneventinputproperties(KEY) ...</code> — runs the commands after it (same line or indented below) once per key press. Keys: A–Z, 0–9, SPACE, UP, DOWN, LEFT, RIGHT</li>
+        <li><code>motionproperties(tag/axis/amount)</code> — moves a mesh along X, Y or Z</li>
+        <li><code>eventfireproperties(touching/tag) ...</code> — runs the commands after it when that mesh starts touching any other mesh. <code>(touching/tag/othertag)</code> only counts that one other mesh</li>
+        <li><code>setgravityproperties(tag/intensity)</code> — the mesh falls (9.8 ≈ Earth, 0 = off) and lands on the floor or on interactable meshes. Moving it up on Y then becomes a jump that height</li>
+        <li><code>meshtagproperties(tag/interactable)</code> — makes a mesh solid: things can't move through it and can stand on it</li>
+        <li><code>varproperty(editable/name)</code> — makes a variable (starts at 0)</li>
+        <li><code>setvarproperty(value)</code> sets the last variable; <code>setvarproperty(name/value)</code> sets a named one. Use a variable anywhere a number goes: <code>X(velocity)</code>, <code>motionproperties(1/X/velocity)</code></li>
+        <li><code>fireactionproperties(hide/tag)</code> / <code>(show/tag)</code> — hidden meshes vanish and can't be touched</li>
+        <li><code># comment</code> — ignored</li>
+      </ul>
+    </details>
+  </div>
+  <div id="view"></div>
+</div>
+
+<dialog id="shared">
+  <h3 id="sharedTitle">Shared!</h3>
+  <div class="dim">Anyone with this link can play it, and it shows on Explore.</div>
+  <div class="row"><input class="field" id="link" readonly><button class="btn" id="copyBtn">Copy</button></div>
+  <div class="row"><a class="btn primary" id="openLink" href="#">Open project page</a><button class="btn" id="closeBtn">Keep editing</button></div>
+</dialog>
+
+<script type="module">
+import { createEngine } from '/js/engine.js';
+import { api, ensureName, renderNav, esc, qs, playLink } from '/js/api.js';
+
+renderNav('editor');
+
+const DEFAULT_CODE = `# player: a red sphere, tagged 1
+createmeshproperties(sphere/red/1)
+setpointproperty X(0)Y(0.5)Z(0)
+
+# coin: a gold torus, tagged 2
+createmeshproperties(torus/gold/2)
+setpointproperty X(10)Y(0.5)Z(0)
+
+# WASD moves the player
+oneventinputproperties(W) motionproperties(1/X/5)
+oneventinputproperties(S) motionproperties(1/X/-5)
+oneventinputproperties(A) motionproperties(1/Z/-5)
+oneventinputproperties(D) motionproperties(1/Z/5)
+
+# touching the coin collects it
+eventfireproperties(touching/2) fireactionproperties(hide/2)
+`;
+
+const $ = id => document.getElementById(id);
+const codeEl = $('code'), titleEl = $('title'), bannerEl = $('banner'), shareBtn = $('shareBtn');
+
+const engine = createEngine($('view'), {
+  onErrors(list) {
+    $('errors').textContent = list.map(e => `Line ${e.line}: ${e.message}`).join('\n');
+    $('ok').style.display = list.length ? 'none' : '';
+  },
+});
+
+// cloud = the shared project this editor is working on, if any
+let cloud = null, dirty = false;
+const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
+
+function run() {
+  engine.run(codeEl.value);
+  if (!cloud) { store('voxee-code', codeEl.value); store('voxee-title', titleEl.value); }
+}
+function setBanner(html) { bannerEl.innerHTML = html; }
+function updateShareBtn() { shareBtn.textContent = cloud?.mine ? 'Update' : 'Share'; }
+
+// ---------- start: a shared project (?p=id) or the local draft ----------
+const pid = qs('p');
+if (pid) {
+  setBanner('Loading project…');
+  try {
+    const { project } = await api(`/api/projects/${encodeURIComponent(pid)}`);
+    codeEl.value = project.code;
+    if (project.mine) {
+      cloud = { id: project.id, mine: true };
+      titleEl.value = project.title;
+      setBanner(`Editing your project <a href="/play/?p=${esc(project.id)}">${esc(project.title)}</a>. Press Update to save changes.`);
+    } else {
+      cloud = { id: project.id, mine: false };
+      titleEl.value = (project.title + ' remix').slice(0, 60);
+      setBanner(`Remixing <a href="/play/?p=${esc(project.id)}">${esc(project.title)}</a> by ${esc(project.author)}. Share to post your version.`);
+    }
+  } catch (e) {
+    setBanner(`<span class="err">${esc(e.message)}</span> — opened your local draft instead.`);
+    codeEl.value = read('voxee-code') ?? DEFAULT_CODE;
+  }
+} else {
+  codeEl.value = read('voxee-code') ?? read('3dlang-code') ?? DEFAULT_CODE;
+  titleEl.value = read('voxee-title') || '';
+}
+updateShareBtn();
+run();
+
+let timer;
+codeEl.addEventListener('input', () => { dirty = true; clearTimeout(timer); timer = setTimeout(run, 300); });
+titleEl.addEventListener('input', () => { dirty = true; if (!cloud) store('voxee-title', titleEl.value); });
+codeEl.addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+});
+addEventListener('beforeunload', e => { if (cloud && dirty) e.preventDefault(); });
+
+// ---------- share ----------
+shareBtn.addEventListener('click', async () => {
+  const user = await ensureName();
+  if (!user) return;
+  let title = titleEl.value.trim();
+  if (!title) {
+    title = (prompt('Give your project a title:') || '').trim();
+    if (!title) return;
+    titleEl.value = title;
+  }
+  shareBtn.disabled = true;
+  const old = shareBtn.textContent;
+  shareBtn.textContent = cloud?.mine ? 'Updating…' : 'Sharing…';
+  try {
+    const thumb = engine.capture();
+    let id;
+    if (cloud?.mine) {
+      await api(`/api/projects/${cloud.id}`, { method: 'PUT', body: { title, code: codeEl.value, thumb } });
+      id = cloud.id;
+      $('sharedTitle').textContent = 'Updated!';
+    } else {
+      ({ id } = await api('/api/projects', { method: 'POST', body: { title, code: codeEl.value, thumb, remix_of: cloud?.id } }));
+      cloud = { id, mine: true };
+      history.replaceState(null, '', `/editor/?p=${id}`);
+      $('sharedTitle').textContent = 'Shared!';
+    }
+    dirty = false;
+    setBanner(`Editing your project <a href="/play/?p=${esc(id)}">${esc(title)}</a>. Press Update to save changes.`);
+    $('link').value = playLink(id);
+    $('openLink').href = `/play/?p=${id}`;
+    $('shared').showModal();
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    shareBtn.disabled = false;
+    shareBtn.textContent = old;
+    updateShareBtn();
+  }
+});
+$('copyBtn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('link').value); $('copyBtn').textContent = 'Copied'; }
+  catch { $('link').select(); }
+});
+$('closeBtn').addEventListener('click', () => $('shared').close());
+
+// ---------- new / .vx files ----------
+const fnameEl = $('fname'), fileEl = $('file');
+let fileName = read('voxee-name') || 'untitled.vx';
+fnameEl.textContent = fileName;
+function setName(n) {
+  fileName = n.endsWith('.vx') ? n : n + '.vx';
+  fnameEl.textContent = fileName;
+  store('voxee-name', fileName);
+}
+function detach() {
+  // loading something new stops editing the shared project
+  if (!cloud) return;
+  cloud = null;
+  history.replaceState(null, '', '/editor/');
+  setBanner('');
+  updateShareBtn();
+}
+function loadText(text, name, title = '') {
+  detach();
+  codeEl.value = text;
+  titleEl.value = title;
+  setName(name);
+  dirty = false;
+  run();
+}
+$('newBtn').addEventListener('click', () => {
+  if (codeEl.value.trim() && !confirm('Start a new project? Save first if you want to keep this one.')) return;
+  loadText('# my Voxee game\n', 'untitled.vx');
+});
+async function loadFile(file) {
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.vx')) { alert('Voxee files end in .vx'); return; }
+  loadText(await file.text(), file.name, file.name.replace(/\.vx$/i, ''));
+}
+$('loadBtn').addEventListener('click', () => fileEl.click());
+fileEl.addEventListener('change', () => { loadFile(fileEl.files[0]); fileEl.value = ''; });
+$('examples').addEventListener('change', async e => {
+  const url = e.target.value; e.target.value = '';
+  if (!url) return;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    const name = url.split('/').pop();
+    loadText(await r.text(), name, name.replace(/\.vx$/, ''));
+  } catch { alert('Could not load that example.'); }
+});
+$('saveBtn').addEventListener('click', async () => {
+  const blob = new Blob([codeEl.value], { type: 'text/plain' });
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await showSaveFilePicker({ suggestedName: fileName,
+        types: [{ description: 'Voxee file', accept: { 'text/plain': ['.vx'] } }] });
+      const w = await h.createWritable(); await w.write(blob); await w.close();
+      setName(h.name);
+    } catch (e) { if (e.name !== 'AbortError') alert('Save failed: ' + e.message); }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('saveBtn').click(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); fileEl.click(); }
+});
+codeEl.addEventListener('dragover', e => { e.preventDefault(); codeEl.classList.add('drop'); });
+codeEl.addEventListener('dragleave', () => codeEl.classList.remove('drop'));
+codeEl.addEventListener('drop', e => { e.preventDefault(); codeEl.classList.remove('drop'); loadFile(e.dataTransfer.files[0]); });
+</script>
+</body>
+</html>

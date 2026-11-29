@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moderation — Voxee</title>
+<link rel="stylesheet" href="/css/site.css">
+<style>
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  td .btn { margin: 0 4px 4px 0; padding: 3px 9px; font-size: 13px; }
+  .reason { white-space: pre-wrap; max-width: 340px; }
+  .find { display: flex; gap: 6px; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main class="page" id="main"><div class="msg">Loading…</div></main>
+<script type="module">
+import { api, me, renderNav, esc, timeAgo } from '/js/api.js';
+renderNav('mod');
+const main = document.getElementById('main');
+
+const user = await me();
+if (!user || user.banned || user.role === 'user') {
+  main.innerHTML = '<div class="msg">This page is for Voxee moderators and admins.</div>';
+} else {
+  main.innerHTML = `
+    <h1>Moderation</h1>
+    <div class="tabs">
+      <button class="btn" data-tab="reports">Reports</button>
+      <button class="btn" data-tab="people">Find someone</button>
+      <button class="btn" data-tab="team">Team</button>
+      <button class="btn" data-tab="log">Log</button>
+    </div>
+    <div id="tab"></div>`;
+  const tab = document.getElementById('tab');
+  const tabs = {
+    async reports() {
+      const { reports } = await api('/api/mod/reports');
+      if (!reports.length) return '<div class="msg">No open reports 🎉</div>';
+      setTimeout(wireReports);
+      return `<table><tr><th>Project</th><th>Reason</th><th>Reported by</th><th></th></tr>
+        ${reports.map(r => `<tr data-report="${r.id}" data-project="${esc(r.project_id)}">
+          <td>${r.title == null ? '<span class="dim">(deleted)</span>'
+               : `<a href="/play/?p=${esc(r.project_id)}" target="_blank">${esc(r.title)}</a><br>
+                  <span class="dim">by <a href="/user/?u=${encodeURIComponent(r.author)}" target="_blank">${esc(r.author)}</a>${r.hidden ? ' · <b class="hid">hidden</b>' : ''}</span>`}</td>
+          <td class="reason">${esc(r.reason)}</td>
+          <td>${esc(r.reporter ?? '?')}<br><span class="dim">${timeAgo(r.created)}</span></td>
+          <td>${r.title == null ? '' : `<button class="btn" data-act="hide">Hide project</button><button class="btn danger" data-act="delete">Delete project</button>`}
+              <button class="btn" data-act="dismiss">Dismiss</button></td></tr>`).join('')}</table>`;
+    },
+    async people() {
+      setTimeout(() => {
+        const f = document.getElementById('findForm');
+        f.onsubmit = e => { e.preventDefault(); const n = f.name.value.trim(); if (n) location.href = `/user/?u=${encodeURIComponent(n)}`; };
+      });
+      return `<form class="find" id="findForm"><input class="field" name="name" placeholder="Name"><button class="btn">Open profile</button></form>
+        <div class="dim">Ban, unban, reset rude names${user.role === 'admin' ? ' and change roles' : ''} from someone's profile page.</div>`;
+    },
+    async team() {
+      const { team } = await api('/api/mod/team');
+      return `<table><tr><th>Name</th><th>Role</th><th>Since</th></tr>
+        ${team.map(t => `<tr><td><a href="/user/?u=${encodeURIComponent(t.name)}">${esc(t.name)}</a></td><td>${esc(t.role)}</td><td class="dim">${timeAgo(t.created)}</td></tr>`).join('')}</table>
+        ${user.role === 'admin' ? '<p class="dim">To add a moderator, open their profile and change their role.</p>' : ''}`;
+    },
+    async log() {
+      const { log } = await api('/api/mod/log');
+      if (!log.length) return '<div class="msg">Nothing yet.</div>';
+      return `<table><tr><th>When</th><th>Who</th><th>Did</th><th>To</th></tr>
+        ${log.map(l => `<tr><td class="dim">${timeAgo(l.created)}</td><td>${esc(l.mod ?? '?')}</td><td>${esc(l.action)}</td><td>${esc(l.target)}</td></tr>`).join('')}</table>`;
+    },
+  };
+  function wireReports() {
+    tab.querySelectorAll('tr[data-report]').forEach(tr => tr.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+      const rid = tr.dataset.report, pid = tr.dataset.project;
+      try {
+        if (b.dataset.act === 'hide') await api(`/api/mod/projects/${pid}`, { method: 'POST', body: { hidden: true } });
+        if (b.dataset.act === 'delete') {
+          if (!confirm('Delete this project forever?')) return;
+          await api(`/api/projects/${pid}`, { method: 'DELETE' });
+        }
+        if (b.dataset.act === 'dismiss') await api(`/api/mod/reports/${rid}/resolve`, { method: 'POST' });
+        show('reports');
+      } catch (e) { alert(e.message); }
+    }));
+  }
+  async function show(name) {
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    tab.innerHTML = '<div class="msg">Loading…</div>';
+    try { tab.innerHTML = await tabs[name](); } catch (e) { tab.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  }
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
+  show('reports');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxee</title>
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<nav id="nav"></nav>
+<main class="page" id="main"><div class="msg">Loading…</div></main>
+<script type="module">
+import { api, me, renderNav, card, esc, qs, timeAgo } from '/js/api.js';
+renderNav('');
+const main = document.getElementById('main');
+const name = qs('u');
+
+async function load() {
+  if (!name) { main.innerHTML = '<div class="msg">No one picked.</div>'; return; }
+  let user;
+  try { ({ user } = await api(`/api/users/${encodeURIComponent(name)}`)); }
+  catch (e) { main.innerHTML = `<div class="msg">${esc(e.message)}</div>`; return; }
+  document.title = `${user.name} — Voxee`;
+  const self = await me();
+  const isMod = self && !self.banned && self.role !== 'user';
+  const isAdmin = self && !self.banned && self.role === 'admin';
+  const badge = { admin: ' <span class="badge admin">admin</span>', moderator: ' <span class="badge mod">mod</span>' }[user.role] || '';
+  main.innerHTML = `
+    <h1>${esc(user.name)}${badge}</h1>
+    <div class="dim">joined ${timeAgo(user.created)}${user.banned ? ' · <b class="hid">banned</b>' : ''}</div>
+    <div id="modtools"></div>
+    <h2>Projects</h2>
+    <div class="grid" id="grid"></div>
+    <div class="msg" id="status">Loading…</div>
+    <div style="text-align:center"><button class="btn" id="more" hidden>Load more</button></div>`;
+
+  if (isMod && self.name.toLowerCase() !== user.name.toLowerCase()) {
+    const mt = document.getElementById('modtools');
+    mt.innerHTML = `<div style="margin-top:14px;display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border:1px dashed #2f7d4f;border-radius:8px">
+      <b style="align-self:center">Moderator:</b>
+      <button class="btn danger" id="banBtn">${user.banned ? 'Unban' : 'Ban'}</button>
+      <button class="btn" id="resetBtn">Reset name</button>
+      ${isAdmin ? `<select id="role" class="btn">
+        ${['user', 'moderator', 'admin'].map(r => `<option ${r === user.role ? 'selected' : ''}>${r}</option>`).join('')}</select>` : ''}
+    </div>`;
+    const act = async body => {
+      try { const r = await api(`/api/mod/users/${encodeURIComponent(user.name)}`, { method: 'POST', body });
+            location.href = `/user/?u=${encodeURIComponent(r.user.name)}`; }
+      catch (e) { alert(e.message); }
+    };
+    document.getElementById('banBtn').onclick = () => {
+      if (confirm(`${user.banned ? 'Unban' : 'Ban'} ${user.name}?${user.banned ? '' : ' Their projects disappear from Explore and they can no longer share, love or report.'}`)) act({ banned: !user.banned });
+    };
+    document.getElementById('resetBtn').onclick = () => {
+      if (confirm(`Replace the name "${user.name}" with a random one? Use this for rude names.`)) act({ resetName: true });
+    };
+    const roleEl = document.getElementById('role');
+    if (roleEl) roleEl.onchange = async () => {
+      if (!confirm(`Make ${user.name} a ${roleEl.value}?`)) { roleEl.value = user.role; return; }
+      try { await api(`/api/admin/users/${encodeURIComponent(user.name)}`, { method: 'POST', body: { role: roleEl.value } }); location.reload(); }
+      catch (e) { alert(e.message); roleEl.value = user.role; }
+    };
+  }
+
+  const grid = document.getElementById('grid'), status = document.getElementById('status'), more = document.getElementById('more');
+  let page = 0;
+  async function loadPage() {
+    more.hidden = true;
+    try {
+      const d = await api(`/api/projects?user=${encodeURIComponent(user.name)}&page=${page}`);
+      grid.insertAdjacentHTML('beforeend', d.projects.map(card).join(''));
+      status.hidden = grid.children.length > 0;
+      status.textContent = 'No projects yet.';
+      more.hidden = !d.more;
+    } catch (e) { status.hidden = false; status.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  }
+  more.onclick = () => { page++; loadPage(); };
+  loadPage();
+}
+load();
+</script>
+</body>
+</html>

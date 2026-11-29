@@ -1,0 +1,10 @@
+{
+  "name": "voxee-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "voxee", "database_id": "11e62858-2046-41d6-b555-2fa28f627b26" }
+  ]
+}

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxee</title>
+<link rel="stylesheet" href="/css/site.css">
+<style>
+  #stage { width: 100%; aspect-ratio: 16 / 9; max-height: 70vh; border-radius: 10px; border: 1px solid var(--line); }
+  #stage:fullscreen { border-radius: 0; max-height: none; }
+  #top { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
+  #top h1 { margin: 0 0 4px; }
+  #actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  #errors { margin-top: 10px; color: var(--red); font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #notice { margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; background: #3a1f28; color: #ffc4c4; }
+  #notice:empty { display: none; }
+  #modbar { margin-top: 18px; padding: 10px 14px; border: 1px dashed #2f7d4f; border-radius: 8px; display: none; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #code { margin-top: 10px; padding: 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; overflow: auto; max-height: 420px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<nav id="nav"></nav>
+<main class="page">
+  <div id="notice"></div>
+  <div id="content"><div class="msg">Loading…</div></div>
+</main>
+
+<script type="module">
+import { createEngine } from '/js/engine.js';
+import { api, me, ensureName, renderNav, esc, qs, timeAgo, playLink } from '/js/api.js';
+
+renderNav('');
+const content = document.getElementById('content');
+const notice = document.getElementById('notice');
+const id = qs('p');
+
+async function load() {
+  if (!id) { content.innerHTML = '<div class="msg">No project picked. <a href="/explore/">Explore projects</a></div>'; return; }
+  let project;
+  try { ({ project } = await api(`/api/projects/${encodeURIComponent(id)}`)); }
+  catch (e) { content.innerHTML = `<div class="msg">${esc(e.message)}. <a href="/explore/">Explore projects</a></div>`; return; }
+  const user = await me();
+  const isMod = user && !user.banned && user.role !== 'user';
+  document.title = `${project.title} — Voxee`;
+
+  if (project.hidden) notice.textContent = 'This project is hidden by a moderator. Only you and the moderators can see it.';
+
+  content.innerHTML = `
+    <div id="stage"></div>
+    <div id="errors"></div>
+    <div id="top">
+      <div>
+        <h1>${esc(project.title)}</h1>
+        <div class="dim">by <a href="/user/?u=${encodeURIComponent(project.author)}">${esc(project.author)}</a>
+          · shared ${timeAgo(project.created)}${project.updated > project.created + 1000 ? ` · updated ${timeAgo(project.updated)}` : ''}
+          · ${project.views} view${project.views === 1 ? '' : 's'}
+          ${project.remix ? `<br>remix of <a href="/play/?p=${esc(project.remix.id)}">${esc(project.remix.title)}</a> by ${esc(project.remix.author)}` : ''}</div>
+      </div>
+      <div id="actions">
+        <button class="btn ${project.loved ? 'on' : ''}" id="loveBtn">♥ <span id="loves">${project.loves}</span></button>
+        <button class="btn" id="fsBtn">Full screen</button>
+        <button class="btn" id="copyBtn">Copy link</button>
+        ${project.mine
+          ? `<a class="btn primary" href="/editor/?p=${esc(project.id)}">Edit</a><button class="btn danger" id="delBtn">Delete</button>`
+          : `<a class="btn primary" href="/editor/?p=${esc(project.id)}">Remix</a><button class="btn" id="reportBtn">Report</button>`}
+      </div>
+    </div>
+    <div id="modbar">
+      <b>Moderator:</b>
+      <button class="btn" id="hideBtn">${project.hidden ? 'Unhide' : 'Hide'}</button>
+      ${project.mine ? '' : '<button class="btn danger" id="modDelBtn">Delete</button>'}
+    </div>
+    <details><summary class="dim" style="margin-top:18px;cursor:pointer">See the code</summary><pre id="code"></pre></details>`;
+  document.getElementById('code').textContent = project.code;
+
+  const stage = document.getElementById('stage');
+  const engine = createEngine(stage, {
+    onErrors(list) {
+      document.getElementById('errors').textContent = list.length ? 'This project has errors:\n' + list.map(e => `Line ${e.line}: ${e.message}`).join('\n') : '';
+    },
+  });
+  engine.run(project.code);
+
+  const $ = s => document.getElementById(s);
+  $('fsBtn').onclick = () => { stage.requestFullscreen?.(); engine.focus(); };
+  $('copyBtn').onclick = async () => {
+    try { await navigator.clipboard.writeText(playLink(project.id)); $('copyBtn').textContent = 'Copied'; }
+    catch { prompt('Copy this link:', playLink(project.id)); }
+  };
+  $('loveBtn').onclick = async () => {
+    if (!(await ensureName())) return;
+    try {
+      const r = await api(`/api/projects/${project.id}/love`, { method: 'POST' });
+      $('loves').textContent = r.loves;
+      $('loveBtn').classList.toggle('on', r.loved);
+    } catch (e) { alert(e.message); }
+  };
+  if ($('reportBtn')) $('reportBtn').onclick = async () => {
+    if (!(await ensureName())) return;
+    const reason = (prompt('What is wrong with this project? A moderator will look at it.') || '').trim();
+    if (!reason) return;
+    try { await api(`/api/projects/${project.id}/report`, { method: 'POST', body: { reason } }); alert('Thanks — a moderator will check it.'); }
+    catch (e) { alert(e.message); }
+  };
+  const del = async () => {
+    if (!confirm(`Delete "${project.title}" forever? This can't be undone.`)) return;
+    try { await api(`/api/projects/${project.id}`, { method: 'DELETE' }); location.href = '/explore/'; }
+    catch (e) { alert(e.message); }
+  };
+  if ($('delBtn')) $('delBtn').onclick = del;
+  if (isMod) {
+    $('modbar').style.display = 'flex';
+    $('hideBtn').onclick = async () => {
+      try { await api(`/api/mod/projects/${project.id}`, { method: 'POST', body: { hidden: !project.hidden } }); location.reload(); }
+      catch (e) { alert(e.message); }
+    };
+    if ($('modDelBtn')) $('modDelBtn').onclick = del;
+  }
+  engine.focus();
+}
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explore — Voxee</title>
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<nav id="nav"></nav>
+<main class="page">
+  <h1>Explore</h1>
+  <div class="tabs">
+    <button class="btn" data-sort="new">Newest</button>
+    <button class="btn" data-sort="loved">Most loved</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div id="status" class="msg">Loading…</div>
+  <div style="text-align:center"><button class="btn" id="more" hidden>Load more</button></div>
+</main>
+<script type="module">
+import { api, renderNav, card, esc, qs } from '/js/api.js';
+renderNav('explore');
+
+const grid = document.getElementById('grid'), status = document.getElementById('status'), moreBtn = document.getElementById('more');
+let sort = qs('sort') === 'loved' ? 'loved' : 'new', page = 0;
+
+async function load(reset) {
+  if (reset) { page = 0; grid.innerHTML = ''; status.textContent = 'Loading…'; status.hidden = false; }
+  document.querySelectorAll('[data-sort]').forEach(b => b.classList.toggle('on', b.dataset.sort === sort));
+  moreBtn.hidden = true;
+  try {
+    const d = await api(`/api/projects?sort=${sort}&page=${page}`);
+    grid.insertAdjacentHTML('beforeend', d.projects.map(card).join(''));
+    status.hidden = grid.children.length > 0;
+    status.innerHTML = 'Nothing shared yet. <a href="/editor/">Make the first one!</a>';
+    moreBtn.hidden = !d.more;
+  } catch (e) { status.hidden = false; status.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+document.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => {
+  sort = b.dataset.sort;
+  history.replaceState(null, '', sort === 'new' ? '/explore/' : '/explore/?sort=loved');
+  load(true);
+}));
+moreBtn.addEventListener('click', () => { page++; load(false); });
+load(true);
+</script>
+</body>
+</html>

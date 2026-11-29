@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found — Voxee</title>
+<script>
+  // short links: /play/<id> and /user/<name>
+  (function () {
+    var m = location.pathname.match(/^\/play\/([a-z0-9]{8})\/?$/);
+    if (m) return location.replace('/play/?p=' + m[1]);
+    m = location.pathname.match(/^\/user\/([A-Za-z0-9_-]{1,20})\/?$/);
+    if (m) return location.replace('/user/?u=' + m[1]);
+  })();
+</script>
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<nav id="nav"></nav>
+<main class="page"><div class="msg"><h1>Page not found</h1><a href="/">Go to the Voxee home page</a></div></main>
+<script type="module">
+import { renderNav } from '/js/api.js';
+renderNav('');
+</script>
+</body>
+</html>
