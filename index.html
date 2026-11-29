@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voxee Playground</title>
+<title>Voxee 0.9</title>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #14161f; color: #dde2f0; font: 14px/1.4 system-ui, sans-serif; }
@@ -13,6 +13,8 @@
   #bar button { background: #2a3044; color: #e8ecf8; border: 1px solid #3a4260; border-radius: 5px; padding: 4px 12px; font: inherit; cursor: pointer; }
   #bar button:hover { background: #343c56; }
   #bar select { background: #2a3044; color: #e8ecf8; border: 1px solid #3a4260; border-radius: 5px; padding: 4px 6px; font: inherit; }
+  #brand { color: #ffd479; margin-right: 4px; }
+  #brand span { color: #8d95ad; font-weight: normal; font-size: 12px; }
   #fname { color: #8d95ad; font: 13px ui-monospace, Menlo, monospace; }
   #code.drop { outline: 2px dashed #ffd479; outline-offset: -6px; }
   #code { flex: 1; resize: none; border: 0; outline: 0; padding: 14px; background: #1a1d29; color: #e8ecf8;
@@ -44,6 +46,7 @@
 <div id="app">
   <div id="left">
     <div id="bar">
+      <strong id="brand">Voxee <span>0.9</span></strong>
       <button id="loadBtn">Load</button>
       <button id="saveBtn">Save</button>
       <select id="examples">

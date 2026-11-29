@@ -1,4 +1,4 @@
-# Voxee
+# Voxee 0.9
 
 Voxee is a beginner 3D game language. Write a few lines, get a working 3D prototype.
 
