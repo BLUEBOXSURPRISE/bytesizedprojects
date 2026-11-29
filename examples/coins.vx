@@ -1,0 +1,53 @@
+# Voxee test: collect the coins
+# click the 3D view, then use WASD. E = fast mode, Q = slow mode
+
+# speed and back are variables, used by every move below
+varproperty(editable/speed)
+setvarproperty(2)
+varproperty(editable/back)
+setvarproperty(-2)
+
+# player: red sphere, tag 1
+createmeshproperties(sphere/red/1)
+setpointproperty X(0)Y(0.5)Z(0)
+
+# coins: gold tori, tags 2-5 (all on the 2-unit grid so you can reach them)
+createmeshproperties(torus/gold/2)
+setpointproperty X(4)Y(0.5)Z(0)
+createmeshproperties(torus/gold/3)
+setpointproperty X(8)Y(0.5)Z(4)
+createmeshproperties(torus/gold/4)
+setpointproperty X(-6)Y(0.5)Z(-4)
+createmeshproperties(torus/gold/5)
+setpointproperty X(0)Y(0.5)Z(-8)
+
+# a blue cube that brings every coin back
+createmeshproperties(cube/dodgerblue/reset)
+setpointproperty X(-8)Y(0.5)Z(8)
+
+# movement
+oneventinputproperties(W) motionproperties(1/X/speed)
+oneventinputproperties(S) motionproperties(1/X/back)
+oneventinputproperties(D) motionproperties(1/Z/speed)
+oneventinputproperties(A) motionproperties(1/Z/back)
+
+# fast / slow
+oneventinputproperties(E)
+  setvarproperty(speed/4)
+  setvarproperty(back/-4)
+oneventinputproperties(Q)
+  setvarproperty(speed/2)
+  setvarproperty(back/-2)
+
+# collecting
+eventfireproperties(touching/2/1) fireactionproperties(hide/2)
+eventfireproperties(touching/3/1) fireactionproperties(hide/3)
+eventfireproperties(touching/4/1) fireactionproperties(hide/4)
+eventfireproperties(touching/5/1) fireactionproperties(hide/5)
+
+# touching the blue cube shows them all again
+eventfireproperties(touching/reset/1)
+  fireactionproperties(show/2)
+  fireactionproperties(show/3)
+  fireactionproperties(show/4)
+  fireactionproperties(show/5)

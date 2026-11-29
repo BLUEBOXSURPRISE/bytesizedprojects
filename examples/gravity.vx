@@ -1,0 +1,46 @@
+# Voxee test: gravity
+# click the 3D view. WASD moves, SPACE jumps
+
+# player starts high up and falls
+createmeshproperties(sphere/red/1)
+setpointproperty X(0)Y(8)Z(0)
+setgravityproperties(1/9.8)
+
+# jump about 2.5 units high
+oneventinputproperties(SPACE) motionproperties(1/Y/2.5)
+oneventinputproperties(W) motionproperties(1/X/2)
+oneventinputproperties(S) motionproperties(1/X/-2)
+oneventinputproperties(D) motionproperties(1/Z/2)
+oneventinputproperties(A) motionproperties(1/Z/-2)
+
+# steps (no gravity, they float where they are put)
+# interactable = solid: you can't walk through them, and you can stand on them
+createmeshproperties(cube/slategray/step1)
+setpointproperty X(4)Y(0.5)Z(0)
+meshtagproperties(step1/interactable)
+createmeshproperties(cube/slategray/step2)
+setpointproperty X(6)Y(1.5)Z(0)
+meshtagproperties(step2/interactable)
+createmeshproperties(cube/slategray/step3)
+setpointproperty X(8)Y(2.5)Z(0)
+meshtagproperties(step3/interactable)
+
+# a ghost step: NOT interactable, so you fall straight through it
+createmeshproperties(cube/plum/ghost)
+setpointproperty X(0)Y(1.5)Z(-4)
+
+# coin on top of the last step
+createmeshproperties(torus/gold/coin)
+setpointproperty X(8)Y(3.5)Z(0)
+eventfireproperties(touching/coin/1) fireactionproperties(hide/coin)
+
+# a green box that also falls, dropped onto step1
+createmeshproperties(cube/limegreen/crate)
+setpointproperty X(4)Y(12)Z(0)
+setgravityproperties(crate/3.00)
+meshtagproperties(crate/interactable)
+
+# a wall to bump into
+createmeshproperties(cube/firebrick/wall)
+setpointproperty X(-4)Y(0.5)Z(0)
+meshtagproperties(wall/interactable)

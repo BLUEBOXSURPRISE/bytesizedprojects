@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxee Playground</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #14161f; color: #dde2f0; font: 14px/1.4 system-ui, sans-serif; }
+  #app { display: flex; height: 100%; }
+  #left { width: 42%; min-width: 320px; display: flex; flex-direction: column; border-right: 1px solid #2a2f40; }
+  #bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #171a25; border-bottom: 1px solid #2a2f40; }
+  #bar button { background: #2a3044; color: #e8ecf8; border: 1px solid #3a4260; border-radius: 5px; padding: 4px 12px; font: inherit; cursor: pointer; }
+  #bar button:hover { background: #343c56; }
+  #bar select { background: #2a3044; color: #e8ecf8; border: 1px solid #3a4260; border-radius: 5px; padding: 4px 6px; font: inherit; }
+  #fname { color: #8d95ad; font: 13px ui-monospace, Menlo, monospace; }
+  #code.drop { outline: 2px dashed #ffd479; outline-offset: -6px; }
+  #code { flex: 1; resize: none; border: 0; outline: 0; padding: 14px; background: #1a1d29; color: #e8ecf8;
+          font: 14px/1.55 ui-monospace, Menlo, monospace; tab-size: 2; white-space: pre; }
+  #errors { max-height: 30%; overflow: auto; padding: 8px 14px; background: #1f1418; color: #ff9a9a;
+            font: 13px/1.5 ui-monospace, Menlo, monospace; border-top: 1px solid #3a2228; }
+  #errors:empty { display: none; }
+  #ok { padding: 6px 14px; background: #142018; color: #8fe0a0; font-size: 12px; border-top: 1px solid #22382a; }
+  details { padding: 8px 14px; background: #171a25; border-top: 1px solid #2a2f40; font-size: 13px; }
+  details code { color: #ffd479; font-family: ui-monospace, Menlo, monospace; }
+  details ul { margin: 6px 0; padding-left: 18px; }
+  #view { flex: 1; position: relative; outline: 0; }
+  #view canvas { display: block; }
+  #hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px;
+          background: rgba(0,0,0,.6); font-size: 13px; pointer-events: none; }
+  #hud { position: absolute; top: 10px; left: 10px; padding: 6px 10px; border-radius: 6px; background: rgba(0,0,0,.55);
+         font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }
+  #hud:empty { display: none; }
+  #view:focus #hint { background: rgba(30,120,60,.7); }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="left">
+    <div id="bar">
+      <button id="loadBtn">Load</button>
+      <button id="saveBtn">Save</button>
+      <select id="examples">
+        <option value="">Examples…</option>
+        <option value="examples/coins.vx">coins.vx</option>
+        <option value="examples/gravity.vx">gravity.vx</option>
+      </select>
+      <span id="fname">untitled.vx</span>
+      <input id="file" type="file" accept=".vx" hidden>
+    </div>
+    <textarea id="code" spellcheck="false"></textarea>
+    <div id="errors"></div>
+    <div id="ok">Running ✓</div>
+    <details>
+      <summary>Commands</summary>
+      <ul>
+        <li><code>createmeshproperties(shape/color/tag)</code> — shapes: sphere, cube, cylinder, cone, capsule, torus, plane</li>
+        <li><code>setpointproperty X(0)Y(0)Z(0)</code> — moves the last mesh; <code>setpointproperty(tag) X()...</code> targets a tag. Empty <code>()</code> = 0</li>
+        <li><code>oneventinputproperties(KEY) ...</code> — runs the commands after it (same line or indented below) once per key press. Keys: A–Z, 0–9, SPACE, UP, DOWN, LEFT, RIGHT</li>
+        <li><code>motionproperties(tag/axis/amount)</code> — moves a mesh along X, Y or Z</li>
+        <li><code>eventfireproperties(touching/tag) ...</code> — runs the commands after it when that mesh starts touching any other mesh. <code>(touching/tag/othertag)</code> only counts that one other mesh</li>
+        <li><code>setgravityproperties(tag/intensity)</code> — the mesh falls (9.8 ≈ Earth, 0 = off) and lands on the floor or on interactable meshes. Moving it up on Y then becomes a jump that height</li>
+        <li><code>meshtagproperties(tag/interactable)</code> — makes a mesh solid: things can't move through it and can stand on it</li>
+        <li><code>varproperty(editable/name)</code> — makes a variable (starts at 0)</li>
+        <li><code>setvarproperty(value)</code> sets the last variable; <code>setvarproperty(name/value)</code> sets a named one. Use a variable anywhere a number goes: <code>X(velocity)</code>, <code>motionproperties(1/X/velocity)</code></li>
+        <li><code>fireactionproperties(hide/tag)</code> / <code>(show/tag)</code> — hidden meshes vanish and can't be touched</li>
+        <li><code># comment</code> — ignored</li>
+      </ul>
+    </details>
+  </div>
+  <div id="view" tabindex="0"><div id="hint">Click here, then press keys to play · drag to look around</div><div id="hud"></div></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const DEFAULT_CODE = `# player: a red sphere, tagged 1
+createmeshproperties(sphere/red/1)
+setpointproperty X(0)Y(0.5)Z(0)
+
+# coin: a gold torus, tagged 2
+createmeshproperties(torus/gold/2)
+setpointproperty X(10)Y(0.5)Z(0)
+
+# WASD moves the player
+oneventinputproperties(W) motionproperties(1/X/5)
+oneventinputproperties(S) motionproperties(1/X/-5)
+oneventinputproperties(A) motionproperties(1/Z/-5)
+oneventinputproperties(D) motionproperties(1/Z/5)
+
+# touching the coin collects it
+eventfireproperties(touching/2) fireactionproperties(hide/2)
+`;
+
+// ---------- scene (always there, before any code) ----------
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1e2230);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+camera.position.set(8, 8, 12);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(5, 10, 7);
+scene.add(sun);
+scene.add(new THREE.GridHelper(50, 50, 0x55607a, 0x2c3245));
+scene.add(new THREE.AxesHelper(2)); // red = X, green = Y, blue = Z
+
+const world = new THREE.Group();
+scene.add(world);
+
+function resize() {
+  const r = view.getBoundingClientRect();
+  renderer.setSize(r.width, r.height);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+
+// ---------- language ----------
+class LangError extends Error { constructor(line, msg) { super(msg); this.line = line; } }
+
+const KNOWN = ['createmeshproperties', 'setpointproperty', 'oneventinputproperties', 'motionproperties',
+               'eventfireproperties', 'fireactionproperties', 'varproperty', 'setvarproperty', 'setgravityproperties', 'meshtagproperties'];
+const EVENT_CMDS = ['oneventinputproperties', 'eventfireproperties'];
+const SHAPES = {
+  sphere:   () => new THREE.SphereGeometry(0.5, 32, 16),
+  cube:     () => new THREE.BoxGeometry(1, 1, 1),
+  box:      () => new THREE.BoxGeometry(1, 1, 1),
+  cylinder: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 32),
+  cone:     () => new THREE.ConeGeometry(0.5, 1, 32),
+  capsule:  () => new THREE.CapsuleGeometry(0.4, 0.6, 8, 16),
+  torus:    () => new THREE.TorusGeometry(0.4, 0.15, 16, 48),
+  plane:    () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+};
+const KEY_NAMES = { ' ': 'SPACE', ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT' };
+
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function suggest(word, options) {
+  let best = null, bestD = 4;
+  for (const o of options) { const dd = distance(word, o); if (dd < bestD) { best = o; bestD = dd; } }
+  return best ? ` — did you mean "${best}"?` : '';
+}
+function num(v, line, what) {
+  const n = Number(v === '' ? 0 : v);
+  if (!Number.isFinite(n)) throw new LangError(line, `${what} needs a number, got "${v}"`);
+  return n;
+}
+
+function tokenizeLine(text, line) {
+  const re = /\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(([^()]*)\))?/y;
+  const toks = [];
+  let pos = 0;
+  while (pos < text.length && !/^\s*$/.test(text.slice(pos))) {
+    re.lastIndex = pos;
+    const m = re.exec(text);
+    if (!m) throw new LangError(line, `I don't understand "${text.slice(pos).trim()}"`);
+    toks.push({ word: m[1], lower: m[1].toLowerCase(),
+                args: m[2] === undefined ? null : m[2].split('/').map(s => s.trim()) });
+    pos = re.lastIndex;
+  }
+  const cmds = [];
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.lower === 'setpointproperty') {
+      const cmd = { name: t.lower, args: t.args || [], axes: {}, line };
+      while (k + 1 < toks.length && /^[xyz]$/i.test(toks[k + 1].word)) {
+        const a = toks[++k];
+        cmd.axes[a.lower] = a.args ? a.args.join('/') : '';
+      }
+      if (!Object.keys(cmd.axes).length)
+        throw new LangError(line, 'setpointproperty needs X() Y() or Z() after it, like setpointproperty X(0)Y(1)Z(0)');
+      cmds.push(cmd);
+    } else if (KNOWN.includes(t.lower)) {
+      if (t.args === null) throw new LangError(line, `${t.word} needs brackets, like ${t.word}(...)`);
+      cmds.push({ name: t.lower, args: t.args, line });
+    } else {
+      throw new LangError(line, `Unknown command "${t.word}"${suggest(t.lower, KNOWN)}`);
+    }
+  }
+  return cmds;
+}
+
+function makeEvent(cmd, line) {
+  if (cmd.name === 'oneventinputproperties') {
+    const key = (cmd.args[0] || '').toUpperCase();
+    if (!/^([A-Z0-9]|SPACE|UP|DOWN|LEFT|RIGHT)$/.test(key))
+      throw new LangError(line, `Unknown key "${cmd.args[0]}". Use A–Z, 0–9, SPACE, UP, DOWN, LEFT or RIGHT`);
+    return { type: 'key', key, line };
+  }
+  const [kind = '', a, b] = cmd.args;
+  if (kind.toLowerCase() !== 'touching')
+    throw new LangError(line, `Unknown event "${kind}"${suggest(kind.toLowerCase(), ['touching'])}. Try eventfireproperties(touching/1)`);
+  if (!a) throw new LangError(line, 'touching needs a mesh tag, like eventfireproperties(touching/1)');
+  return { type: 'touch', a, b: b || null, line, was: false };
+}
+
+function parse(src) {
+  const prog = { setup: [], events: [] }, errors = [];
+  let lastEvent = null;
+  src.split('\n').forEach((raw, i) => {
+    const line = i + 1;
+    const text = raw.replace(/(#|\/\/).*$/, '');
+    if (!text.trim()) return;
+    const indented = /^\s/.test(text);
+    try {
+      const cmds = tokenizeLine(text, line);
+      const evIdx = cmds.findIndex(c => EVENT_CMDS.includes(c.name));
+      if (evIdx > 0) throw new LangError(line, `${cmds[evIdx].name} must be the first command on its line`);
+      if (evIdx === 0) {
+        if (cmds.slice(1).some(c => EVENT_CMDS.includes(c.name)))
+          throw new LangError(line, 'Only one event per line');
+        lastEvent = makeEvent(cmds[0], line);
+        lastEvent.actions = cmds.slice(1);
+        prog.events.push(lastEvent);
+      } else if (indented && lastEvent) {
+        lastEvent.actions.push(...cmds);
+      } else {
+        lastEvent = null;
+        prog.setup.push(...cmds);
+      }
+    } catch (e) { errors.push(e); }
+  });
+  return { prog, errors };
+}
+
+// ---------- runtime ----------
+let meshes = new Map(), last = null, events = [];
+let vars = new Map(), lastVar = null;
+
+// a number, an empty () (= 0), or the name of a variable
+function resolve(v, line, what) {
+  v = (v ?? '').trim();
+  if (v === '') return 0;
+  const n = Number(v);
+  if (Number.isFinite(n)) return n;
+  if (vars.has(v)) return vars.get(v);
+  throw new LangError(line, `${what}: "${v}" isn't a number or a variable${suggest(v, [...vars.keys()])}`);
+}
+
+function getMesh(tag, line) {
+  if (tag === undefined || tag === '') {
+    if (!last) throw new LangError(line, 'No mesh yet — use createmeshproperties first');
+    return last;
+  }
+  const m = meshes.get(tag);
+  if (!m) throw new LangError(line, `No mesh with tag "${tag}"${suggest(tag, [...meshes.keys()])}`);
+  return m;
+}
+
+function parseColor(name, line) {
+  const c = name.trim();
+  if (/^#?[0-9a-f]{6}$/i.test(c)) return new THREE.Color(c.startsWith('#') ? c : '#' + c);
+  const key = c.toLowerCase();
+  if (key in THREE.Color.NAMES) return new THREE.Color(THREE.Color.NAMES[key]);
+  throw new LangError(line, `Unknown color "${name}"${suggest(key, Object.keys(THREE.Color.NAMES))}`);
+}
+
+function exec(cmd) {
+  const { line, args } = cmd;
+  switch (cmd.name) {
+    case 'createmeshproperties': {
+      const [shape = '', color = 'white', tag] = args;
+      const make = SHAPES[shape.toLowerCase()];
+      if (!make) throw new LangError(line, `Unknown shape "${shape}"${suggest(shape.toLowerCase(), Object.keys(SHAPES)) || '. Try: ' + Object.keys(SHAPES).join(', ')}`);
+      if (tag && meshes.has(tag)) throw new LangError(line, `Tag "${tag}" is already used`);
+      const m = new THREE.Mesh(make(), new THREE.MeshStandardMaterial({ color: parseColor(color, line), roughness: 0.45 }));
+      m.userData.target = m.position.clone();
+      m.userData.gravity = 0; m.userData.vy = 0; m.userData.grounded = false; m.userData.solid = false;
+      m.geometry.computeBoundingBox();
+      world.add(m);
+      if (tag) meshes.set(tag, m);
+      last = m;
+      break;
+    }
+    case 'setpointproperty': {
+      const m = getMesh(args[0], line);
+      for (const [axis, raw] of Object.entries(cmd.axes)) {
+        const v = resolve(raw, line, axis.toUpperCase() + '()');
+        m.position[axis] = v; m.userData.target[axis] = v;
+        if (axis === 'y') { m.userData.vy = 0; m.userData.grounded = false; }
+      }
+      break;
+    }
+    case 'motionproperties': {
+      let tag, axis, amount;
+      if (args.length === 3) [tag, axis, amount] = args;
+      else if (args.length === 2) [axis, amount] = args;
+      else throw new LangError(line, 'motionproperties needs (tag/axis/amount), like motionproperties(1/X/5)');
+      axis = axis.toLowerCase();
+      if (!/^[xyz]$/.test(axis)) throw new LangError(line, `Axis must be X, Y or Z, got "${axis}"`);
+      const m = getMesh(tag, line), amt = resolve(amount, line, 'motionproperties amount');
+      const g = m.userData.gravity;
+      if (axis === 'y' && g > 0) {
+        // with gravity, Y motion is a jump that peaks about `amt` units up (only from the ground)
+        if (amt > 0 && m.userData.grounded) { m.userData.vy = Math.sqrt(2 * g * amt); m.userData.grounded = false; }
+        else if (amt < 0) m.userData.vy = -Math.sqrt(2 * g * -amt);
+      } else m.userData.target[axis] += amt;
+      break;
+    }
+    case 'meshtagproperties': {
+      let tag, prop;
+      if (args.length === 2) [tag, prop] = args;
+      else if (args.length === 1) [prop] = args;
+      else throw new LangError(line, 'meshtagproperties needs (tag/property), like meshtagproperties(1/interactable)');
+      const m = getMesh(tag, line);
+      if ((prop || '').toLowerCase() === 'interactable') m.userData.solid = true;
+      else throw new LangError(line, `Unknown mesh property "${prop}"${suggest((prop || '').toLowerCase(), ['interactable'])}. Try interactable`);
+      break;
+    }
+    case 'setgravityproperties': {
+      let tag, g;
+      if (args.length === 2) [tag, g] = args;
+      else if (args.length === 1) [g] = args;
+      else throw new LangError(line, 'setgravityproperties needs (tag/intensity), like setgravityproperties(1/9.8)');
+      const m = getMesh(tag, line);
+      m.userData.gravity = resolve(g, line, 'gravity intensity');
+      if (!m.userData.gravity) { m.userData.vy = 0; m.userData.target.y = m.position.y; }
+      break;
+    }
+    case 'varproperty': {
+      const [kind = '', tag] = args;
+      if (kind.toLowerCase() !== 'editable')
+        throw new LangError(line, `Unknown variable kind "${kind}"${suggest(kind.toLowerCase(), ['editable'])}. Try varproperty(editable/velocity)`);
+      if (!tag) throw new LangError(line, 'varproperty needs a name, like varproperty(editable/velocity)');
+      if (vars.has(tag)) throw new LangError(line, `Variable "${tag}" already exists`);
+      vars.set(tag, 0);
+      lastVar = tag;
+      updateHud();
+      break;
+    }
+    case 'setvarproperty': {
+      let tag, value;
+      if (args.length === 1) {
+        if (lastVar === null) throw new LangError(line, 'No variable yet — use varproperty(editable/name) first');
+        [tag, value] = [lastVar, args[0]];
+      } else if (args.length === 2) [tag, value] = args;
+      else throw new LangError(line, 'setvarproperty needs (value) or (name/value), like setvarproperty(velocity/5)');
+      if (!vars.has(tag)) throw new LangError(line, `No variable "${tag}"${suggest(tag, [...vars.keys()])}`);
+      vars.set(tag, resolve(value, line, 'setvarproperty'));
+      updateHud();
+      break;
+    }
+    case 'fireactionproperties': {
+      const [action = '', tag] = args;
+      const act = action.toLowerCase();
+      const m = getMesh(tag, line);
+      if (act === 'hide') m.visible = false;
+      else if (act === 'show') m.visible = true;
+      else throw new LangError(line, `Unknown action "${action}"${suggest(act, ['hide', 'show'])}. Try hide or show`);
+      break;
+    }
+    case 'oneventinputproperties':
+    case 'eventfireproperties':
+      throw new LangError(line, `${cmd.name} can only start a line`);
+  }
+}
+
+const hudEl = document.getElementById('hud');
+function updateHud() {
+  hudEl.textContent = [...vars].map(([k, v]) => `${k} = ${v}`).join('\n');
+}
+
+// ---------- editor wiring ----------
+const codeEl = document.getElementById('code');
+const errorsEl = document.getElementById('errors');
+const okEl = document.getElementById('ok');
+const runtimeErrors = new Map();
+
+function showErrors(list) {
+  const all = [...list, ...runtimeErrors.values()].sort((a, b) => a.line - b.line);
+  errorsEl.textContent = all.map(e => `Line ${e.line}: ${e.message}`).join('\n');
+  okEl.style.display = all.length ? 'none' : '';
+}
+
+let parseErrors = [];
+function runProgram() {
+  for (const m of [...world.children]) { world.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  meshes = new Map(); last = null; runtimeErrors.clear();
+  vars = new Map(); lastVar = null; updateHud();
+  const { prog, errors } = parse(codeEl.value);
+  parseErrors = errors;
+  for (const cmd of prog.setup) {
+    try { exec(cmd); } catch (e) { parseErrors.push(e instanceof LangError ? e : new LangError(cmd.line, e.message)); }
+  }
+  events = prog.events;
+  for (const ev of events) {
+    if (ev.type !== 'touch') continue;
+    for (const tag of [ev.a, ev.b]) {
+      if (tag && !meshes.has(tag))
+        parseErrors.push(new LangError(ev.line, `No mesh with tag "${tag}"${suggest(tag, [...meshes.keys()])}`));
+    }
+  }
+  showErrors(parseErrors);
+  try { localStorage.setItem('voxee-code', codeEl.value); } catch {}
+}
+
+let saved = null;
+try { saved = localStorage.getItem('voxee-code') ?? localStorage.getItem('3dlang-code'); } catch {}
+codeEl.value = saved ?? DEFAULT_CODE;
+
+let timer;
+codeEl.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(runProgram, 300); });
+codeEl.addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
+});
+
+function runActions(ev) {
+  for (const cmd of ev.actions) {
+    try { exec(cmd); runtimeErrors.delete(cmd.line); }
+    catch (err) { runtimeErrors.set(cmd.line, err instanceof LangError ? err : new LangError(cmd.line, err.message)); }
+  }
+  showErrors(parseErrors);
+}
+
+const boxA = new THREE.Box3(), boxB = new THREE.Box3();
+function touching(a, b) {
+  return a !== b && a.visible && b.visible &&
+         boxA.setFromObject(a).expandByScalar(0.02).intersectsBox(boxB.setFromObject(b));
+}
+function checkTouches() {
+  for (const ev of events) {
+    if (ev.type !== 'touch') continue;
+    const a = meshes.get(ev.a);
+    if (!a) continue;
+    const others = ev.b ? [meshes.get(ev.b)].filter(Boolean) : world.children;
+    const now = others.some(o => touching(a, o));
+    if (now && !ev.was) runActions(ev);
+    ev.was = now;
+  }
+}
+
+view.addEventListener('pointerdown', () => view.focus());
+view.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const key = KEY_NAMES[e.key] || e.key.toUpperCase();
+  let handled = false;
+  for (const ev of events) {
+    if (ev.type !== 'key' || ev.key !== key) continue;
+    handled = true;
+    runActions(ev);
+  }
+  if (handled) e.preventDefault();
+});
+
+// ---------- .vx files ----------
+const fileEl = document.getElementById('file');
+const fnameEl = document.getElementById('fname');
+let fileName = 'untitled.vx';
+try { fileName = localStorage.getItem('voxee-name') || fileName; } catch {}
+fnameEl.textContent = fileName;
+
+function setName(n) {
+  fileName = n.endsWith('.vx') ? n : n + '.vx';
+  fnameEl.textContent = fileName;
+  try { localStorage.setItem('voxee-name', fileName); } catch {}
+}
+async function loadFile(file) {
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.vx')) { alert('Voxee files end in .vx'); return; }
+  codeEl.value = await file.text();
+  setName(file.name);
+  runProgram();
+}
+document.getElementById('loadBtn').addEventListener('click', () => fileEl.click());
+const exEl = document.getElementById('examples');
+exEl.addEventListener('change', async () => {
+  const url = exEl.value; exEl.value = '';
+  if (!url) return;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    codeEl.value = await r.text();
+    setName(url.split('/').pop());
+    runProgram();
+  } catch (e) { alert('Could not load that example (examples only load when Voxee is on a website).'); }
+});
+fileEl.addEventListener('change', () => { loadFile(fileEl.files[0]); fileEl.value = ''; });
+
+document.getElementById('saveBtn').addEventListener('click', async () => {
+  const blob = new Blob([codeEl.value], { type: 'text/plain' });
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await showSaveFilePicker({ suggestedName: fileName,
+        types: [{ description: 'Voxee file', accept: { 'text/plain': ['.vx'] } }] });
+      const w = await h.createWritable(); await w.write(blob); await w.close();
+      setName(h.name);
+    } catch (e) { if (e.name !== 'AbortError') alert('Save failed: ' + e.message); }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); document.getElementById('saveBtn').click(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); fileEl.click(); }
+});
+codeEl.addEventListener('dragover', e => { e.preventDefault(); codeEl.classList.add('drop'); });
+codeEl.addEventListener('dragleave', () => codeEl.classList.remove('drop'));
+codeEl.addEventListener('drop', e => { e.preventDefault(); codeEl.classList.remove('drop'); loadFile(e.dataTransfer.files[0]); });
+
+// ---------- physics ----------
+// gravity meshes fall, land on the floor (Y = 0) or on top of any other visible mesh
+const pBox = new THREE.Box3();
+function stepGravity(m, dt) {
+  const ud = m.userData, bb = m.geometry.boundingBox;
+  const prevBottom = m.position.y + bb.min.y;
+  ud.vy -= ud.gravity * dt;
+  m.position.y += ud.vy * dt;
+  const bottom = m.position.y + bb.min.y;
+  ud.grounded = false;
+  if (ud.vy > 0) { ud.target.y = m.position.y; return; }
+  const minX = m.position.x + bb.min.x + 0.05, maxX = m.position.x + bb.max.x - 0.05;
+  const minZ = m.position.z + bb.min.z + 0.05, maxZ = m.position.z + bb.max.z - 0.05;
+  let floor = 0;
+  for (const o of world.children) {
+    if (o === m || !o.visible || !o.userData.solid) continue;
+    pBox.setFromObject(o);
+    if (pBox.max.x < minX || pBox.min.x > maxX || pBox.max.z < minZ || pBox.min.z > maxZ) continue;
+    if (pBox.max.y <= prevBottom + 0.05 && pBox.max.y > floor) floor = pBox.max.y;
+  }
+  if (bottom <= floor) {
+    m.position.y += floor - bottom;
+    ud.vy = 0;
+    ud.grounded = true;
+  }
+  ud.target.y = m.position.y;
+}
+
+// interactable meshes are solid: anything moving into them stops at their edge
+const mBox = new THREE.Box3(), oBox = new THREE.Box3(), EPS = 0.01;
+function boxOf(m, out) {
+  const bb = m.geometry.boundingBox;
+  out.min.copy(bb.min).add(m.position); out.max.copy(bb.max).add(m.position);
+  return out;
+}
+function overlaps(a, b) {
+  return a.min.x < b.max.x - EPS && a.max.x > b.min.x + EPS &&
+         a.min.y < b.max.y - EPS && a.max.y > b.min.y + EPS &&
+         a.min.z < b.max.z - EPS && a.max.z > b.min.z + EPS;
+}
+function moveAxis(m, axis, to) {
+  const from = m.position[axis];
+  if (to === from) return;
+  const bb = m.geometry.boundingBox;
+  for (const o of world.children) {
+    if (o === m || !o.visible || !o.userData.solid) continue;
+    boxOf(o, oBox);
+    if (overlaps(boxOf(m, mBox), oBox)) continue; // already inside it: don't trap
+    m.position[axis] = to;
+    if (overlaps(boxOf(m, mBox), oBox)) {
+      to = to > from ? oBox.min[axis] - bb.max[axis] : oBox.max[axis] - bb.min[axis];
+      m.userData.target[axis] = to;
+    }
+    m.position[axis] = from;
+  }
+  m.position[axis] = to;
+}
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const k = 1 - Math.exp(-dt * 14);
+  for (const m of world.children) {
+    const t = m.userData.target, p = m.position;
+    moveAxis(m, 'x', p.x + (t.x - p.x) * k);
+    moveAxis(m, 'z', p.z + (t.z - p.z) * k);
+    if (m.userData.gravity) stepGravity(m, dt);
+    else moveAxis(m, 'y', p.y + (t.y - p.y) * k);
+  }
+  checkTouches();
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+resize();
+runProgram();
+</script>
+</body>
+</html>
