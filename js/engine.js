@@ -2,13 +2,16 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-export const VERSION = '1.01';
+export const VERSION = '1.011';
 
 export class LangError extends Error { constructor(line, msg) { super(msg); this.line = line; } }
 
 const KNOWN = ['createmeshproperties', 'setpointproperty', 'oneventinputproperties', 'motionproperties',
-               'eventfireproperties', 'fireactionproperties', 'varproperty', 'setvarproperty', 'setgravityproperties', 'meshtagproperties'];
+               'eventfireproperties', 'fireactionproperties', 'varproperty', 'setvarproperty', 'setgravityproperties', 'meshtagproperties',
+               'createelementproperties'];
 const EVENT_CMDS = ['oneventinputproperties', 'eventfireproperties'];
+const isEvent = c => EVENT_CMDS.includes(c.name) ||
+  (c.name === 'fireactionproperties' && (c.args[0] || '').toLowerCase() === 'element');
 const SHAPES = {
   sphere:   () => new THREE.SphereGeometry(0.5, 32, 16),
   cube:     () => new THREE.BoxGeometry(1, 1, 1),
@@ -76,6 +79,11 @@ function makeEvent(cmd, line) {
       throw new LangError(line, `Unknown key "${cmd.args[0]}". Use A–Z, 0–9, SPACE, UP, DOWN, LEFT or RIGHT`);
     return { type: 'key', key, line };
   }
+  if (cmd.name === 'fireactionproperties') {
+    const tag = cmd.args[1];
+    if (!tag) throw new LangError(line, 'Which button? Like fireactionproperties(element/1)');
+    return { type: 'click', tag, line };
+  }
   const [kind = '', a, b] = cmd.args;
   if (kind.toLowerCase() !== 'touching')
     throw new LangError(line, `Unknown event "${kind}"${suggest(kind.toLowerCase(), ['touching'])}. Try eventfireproperties(touching/1)`);
@@ -93,10 +101,10 @@ export function parse(src) {
     const indented = /^\s/.test(text);
     try {
       const cmds = tokenizeLine(text, line);
-      const evIdx = cmds.findIndex(c => EVENT_CMDS.includes(c.name));
-      if (evIdx > 0) throw new LangError(line, `${cmds[evIdx].name} must be the first command on its line`);
+      const evIdx = cmds.findIndex(isEvent);
+      if (evIdx > 0) throw new LangError(line, `${cmds[evIdx].name}(${cmds[evIdx].args.join('/')}) must be the first command on its line`);
       if (evIdx === 0) {
-        if (cmds.slice(1).some(c => EVENT_CMDS.includes(c.name)))
+        if (cmds.slice(1).some(isEvent))
           throw new LangError(line, 'Only one event per line');
         lastEvent = makeEvent(cmds[0], line);
         lastEvent.actions = cmds.slice(1);
@@ -118,7 +126,8 @@ export function createEngine(view, { onErrors = () => {}, hintText = 'Click here
   view.tabIndex = 0;
   const hint = document.createElement('div'); hint.className = 'vx-hint'; hint.textContent = hintText;
   const hudEl = document.createElement('div'); hudEl.className = 'vx-hud';
-  view.append(hint, hudEl);
+  const uiEl = document.createElement('div'); uiEl.className = 'vx-ui';
+  view.append(uiEl, hint, hudEl);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(devicePixelRatio);
@@ -152,6 +161,7 @@ export function createEngine(view, { onErrors = () => {}, hintText = 'Click here
 
   // ---------- runtime state ----------
   let meshes = new Map(), last = null, events = [];
+  let elements = new Map(), lastThing = null; // on-screen buttons; lastThing = last mesh or button made
   let vars = new Map(), lastVar = null;
   let parseErrors = [];
   const runtimeErrors = new Map();
@@ -191,7 +201,7 @@ export function createEngine(view, { onErrors = () => {}, hintText = 'Click here
         const [shape = '', color = 'white', tag] = args;
         const make = SHAPES[shape.toLowerCase()];
         if (!make) throw new LangError(line, `Unknown shape "${shape}"${suggest(shape.toLowerCase(), Object.keys(SHAPES)) || '. Try: ' + Object.keys(SHAPES).join(', ')}`);
-        if (tag && meshes.has(tag)) throw new LangError(line, `Tag "${tag}" is already used`);
+        if (tag && (meshes.has(tag) || elements.has(tag))) throw new LangError(line, `Tag "${tag}" is already used`);
         const m = new THREE.Mesh(make(), new THREE.MeshStandardMaterial({ color: parseColor(color, line), roughness: 0.45 }));
         m.userData.target = m.position.clone();
         m.userData.gravity = 0; m.userData.vy = 0; m.userData.grounded = false; m.userData.solid = false;
@@ -199,10 +209,47 @@ export function createEngine(view, { onErrors = () => {}, hintText = 'Click here
         world.add(m);
         if (tag) meshes.set(tag, m);
         last = m;
+        lastThing = m;
+        break;
+      }
+      case 'createelementproperties': {
+        const [tag, kind = 'box', ...rest] = args;
+        if (!tag) throw new LangError(line, 'createelementproperties needs a tag, like createelementproperties(1/box)');
+        if (meshes.has(tag) || elements.has(tag)) throw new LangError(line, `Tag "${tag}" is already used`);
+        if (kind.toLowerCase() !== 'box')
+          throw new LangError(line, `Unknown element "${kind}"${suggest(kind.toLowerCase(), ['box'])}. Try createelementproperties(1/box)`);
+        const label = rest.join('/') || tag;
+        const b = document.createElement('button');
+        b.className = 'vx-btn';
+        b.type = 'button';
+        b.tabIndex = -1;
+        b.textContent = label;
+        // default spot: a row along the bottom
+        const i = elements.size;
+        b.style.left = (12 + (i % 6) * 15) + '%';
+        b.style.top = (88 - Math.floor(i / 6) * 12) + '%';
+        b.addEventListener('pointerdown', e => { e.preventDefault(); view.focus(); }); // keep keys working
+        b.addEventListener('click', () => {
+          for (const ev of events) if (ev.type === 'click' && ev.tag === tag) runActions(ev);
+        });
+        uiEl.append(b);
+        elements.set(tag, b);
+        lastThing = b;
         break;
       }
       case 'setpointproperty': {
-        const m = getMesh(args[0], line);
+        const tag = args[0];
+        const el = tag ? elements.get(tag) : (lastThing instanceof HTMLElement ? lastThing : null);
+        if (el) {
+          for (const [axis, raw] of Object.entries(cmd.axes)) {
+            const v = resolve(raw, line, axis.toUpperCase() + '()');
+            if (axis === 'x') el.style.left = v + '%';
+            else if (axis === 'y') el.style.top = v + '%';
+            else throw new LangError(line, 'Buttons only use X and Y (percent across and down the screen)');
+          }
+          break;
+        }
+        const m = getMesh(tag, line);
         for (const [axis, raw] of Object.entries(cmd.axes)) {
           const v = resolve(raw, line, axis.toUpperCase() + '()');
           m.position[axis] = v; m.userData.target[axis] = v;
@@ -279,10 +326,14 @@ export function createEngine(view, { onErrors = () => {}, hintText = 'Click here
       case 'fireactionproperties': {
         const [action = '', tag] = args;
         const act = action.toLowerCase();
+        if (tag && elements.has(tag) && (act === 'hide' || act === 'show')) {
+          elements.get(tag).style.display = act === 'hide' ? 'none' : '';
+          break;
+        }
         const m = getMesh(tag, line);
         if (act === 'hide') m.visible = false;
         else if (act === 'show') m.visible = true;
-        else throw new LangError(line, `Unknown action "${action}"${suggest(act, ['hide', 'show'])}. Try hide or show`);
+        else throw new LangError(line, `Unknown action "${action}"${suggest(act, ['hide', 'show', 'element'])}. Try hide or show`);
         break;
       }
       case 'oneventinputproperties':
@@ -294,6 +345,7 @@ export function createEngine(view, { onErrors = () => {}, hintText = 'Click here
   function run(code) {
     for (const m of [...world.children]) { world.remove(m); m.geometry.dispose(); m.material.dispose(); }
     meshes = new Map(); last = null; runtimeErrors.clear();
+    uiEl.replaceChildren(); elements = new Map(); lastThing = null;
     vars = new Map(); lastVar = null; updateHud();
     const { prog, errors } = parse(code);
     parseErrors = errors;
@@ -302,6 +354,8 @@ export function createEngine(view, { onErrors = () => {}, hintText = 'Click here
     }
     events = prog.events;
     for (const ev of events) {
+      if (ev.type === 'click' && !elements.has(ev.tag))
+        parseErrors.push(new LangError(ev.line, `No button with tag "${ev.tag}"${suggest(ev.tag, [...elements.keys()])} — make one with createelementproperties(${ev.tag}/box)`));
       if (ev.type !== 'touch') continue;
       for (const tag of [ev.a, ev.b]) {
         if (tag && !meshes.has(tag))

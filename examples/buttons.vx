@@ -1,0 +1,39 @@
+# Voxee test: on-screen buttons
+# click or tap the buttons, or use the keys. Works on phones too!
+
+createmeshproperties(sphere/red/player)
+setpointproperty X(0)Y(3)Z(0)
+setgravityproperties(player/9.8)
+
+# a solid platform to jump onto
+createmeshproperties(cube/slategray/block)
+setpointproperty X(4)Y(0.5)Z(0)
+meshtagproperties(interactable/block)
+
+# buttons: tag / box / label
+createelementproperties(left/box/◀)
+setpointproperty(left) X(12)Y(85)
+createelementproperties(right/box/▶)
+setpointproperty(right) X(28)Y(85)
+createelementproperties(jump/box/Jump)
+setpointproperty(jump) X(85)Y(85)
+
+# a button that hides itself and shows another
+createelementproperties(secret/box/Don't press)
+setpointproperty(secret) X(85)Y(12)
+createelementproperties(oops/box/You pressed it!)
+setpointproperty(oops) X(50)Y(12)
+fireactionproperties(hide/oops)
+
+# what the buttons do
+fireactionproperties(element/left) motionproperties(player/X/-2)
+fireactionproperties(element/right) motionproperties(player/X/2)
+fireactionproperties(element/jump) motionproperties(player/Y/2.5)
+fireactionproperties(element/secret)
+  fireactionproperties(hide/secret)
+  fireactionproperties(show/oops)
+
+# keys do the same things
+oneventinputproperties(A) motionproperties(player/X/-2)
+oneventinputproperties(D) motionproperties(player/X/2)
+oneventinputproperties(SPACE) motionproperties(player/Y/2.5)

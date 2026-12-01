@@ -52,6 +52,7 @@
         <option value="">Examples…</option>
         <option value="/examples/coins.vx">coins.vx</option>
         <option value="/examples/gravity.vx">gravity.vx</option>
+        <option value="/examples/buttons.vx">buttons.vx</option>
       </select>
       <span id="fname">untitled.vx</span>
       <input id="file" type="file" accept=".vx" hidden>
@@ -77,6 +78,8 @@
         <li><code>varproperty(editable/name)</code> — makes a variable (starts at 0)</li>
         <li><code>setvarproperty(value)</code> sets the last variable; <code>setvarproperty(name/value)</code> sets a named one. Use a variable anywhere a number goes: <code>X(velocity)</code>, <code>motionproperties(1/X/velocity)</code></li>
         <li><code>fireactionproperties(hide/tag)</code> / <code>(show/tag)</code> — hidden meshes vanish and can't be touched</li>
+        <li><code>createelementproperties(tag/box/label)</code> — an on-screen button. Place it with <code>setpointproperty(tag) X(50)Y(90)</code>: percent across and down the screen</li>
+        <li><code>fireactionproperties(element/tag) ...</code> — runs the commands after it when that button is clicked or tapped. <code>fireactionproperties(hide/tag)</code> and <code>(show/tag)</code> work on buttons too</li>
         <li><code># comment</code> — ignored</li>
       </ul>
     </details>
