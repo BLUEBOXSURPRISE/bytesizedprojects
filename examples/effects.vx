@@ -1,0 +1,57 @@
+# Voxee effects: particles and smooth moves
+
+# player with gravity
+createmeshproperties(sphere/red/1)
+setpointproperty X(0)Y(3)Z(0)
+setgravityproperties(1/9.8)
+
+# a lift: an interactable platform that glides up and down
+createmeshproperties(box/slategray/lift)
+setpointproperty X(3)Y(0.5)Z(0)
+meshtagproperties(interactable/lift)
+
+# a campfire that is always burning
+createmeshproperties(cylinder/saddlebrown/fire)
+setpointproperty X(-4)Y(0.5)Z(3)
+particleproperties(fire/fire)
+particleproperties(fire/smoke)
+
+# a coin that sparkles when grabbed
+createmeshproperties(torus/gold/coin)
+setpointproperty X(3)Y(4)Z(0)
+
+# a bomb
+createmeshproperties(sphere/black/bomb)
+setpointproperty X(-4)Y(0.5)Z(-3)
+
+# walk with WASD, jump with SPACE
+oneventinputproperties(W) motionproperties(1/X/1)
+oneventinputproperties(S) motionproperties(1/X/-1)
+oneventinputproperties(A) motionproperties(1/Z/-1)
+oneventinputproperties(D) motionproperties(1/Z/1)
+oneventinputproperties(SPACE) motionproperties(1/Y/2) particleproperties(1/dust)
+
+# U and J move the lift: stand on it and ride up to the coin
+oneventinputproperties(U) animationproperties(lift/Y/3/1.5)
+oneventinputproperties(J) animationproperties(lift/Y/-3/1.5)
+
+eventfireproperties(touching/1/coin)
+  fireactionproperties(hide/coin)
+  particleproperties(coin/sparkle)
+  particleproperties(coin/confetti)
+
+eventfireproperties(touching/1/bomb)
+  fireactionproperties(hide/bomb)
+  particleproperties(bomb/explosion)
+
+# weather: R for rain, N for snow, O turns them off
+createmeshproperties(sphere/white/sky)
+setpointproperty X(0)Y(0)Z(0)
+fireactionproperties(hide/sky)
+oneventinputproperties(R) particleproperties(sky/snow/off) particleproperties(sky/rain)
+oneventinputproperties(N) particleproperties(sky/rain/off) particleproperties(sky/snow)
+oneventinputproperties(O) particleproperties(sky/off)
+
+# M for magic around the player, B for bubbles
+oneventinputproperties(M) particleproperties(1/magic)
+oneventinputproperties(B) particleproperties(1/bubbles/hotpink)

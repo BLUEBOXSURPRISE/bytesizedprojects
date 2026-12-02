@@ -7,11 +7,13 @@ const SITE_ORIGINS = ['https://bytesizedprojects.com', 'https://www.bytesizedpro
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 const LIMITS = {
-  code: 50_000,          // characters of .vx code
+  code: 120_000,         // characters of .vx code (models' code and drawn particles included)
   title: 60,
   reason: 300,
   thumbBytes: 120_000,   // decoded JPEG
-  body: 300_000,         // request body
+  body: 400_000,         // request body
+  modelBytes: 10_000_000, // one .glb
+  modelsPerHour: 30,
   projectsPerHour: 10,
   reportsPerHour: 20,
   namesPerIpPerHour: 5,
@@ -35,6 +37,7 @@ function corsHeaders(req) {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Expose-Headers': 'Content-Length',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
   };
@@ -273,6 +276,39 @@ async function getUserProfile(env, user, name) {
   return json({ user: pubUser(u) });
 }
 
+// ---------- models (.glb files, stored in KV by SHA-256) ----------
+
+async function uploadModel(req, env, user) {
+  needUser(user);
+  const len = Number(req.headers.get('Content-Length') || 0);
+  if (len > LIMITS.modelBytes) fail(413, 'Models can be up to 10 MB');
+  const buf = await req.arrayBuffer();
+  if (buf.byteLength > LIMITS.modelBytes) fail(413, 'Models can be up to 10 MB');
+  const head = new DataView(buf.byteLength >= 12 ? buf : new ArrayBuffer(12));
+  // .glb files start with "glTF" then version 2
+  if (head.getUint32(0, true) !== 0x46546c67 || head.getUint32(4, true) !== 2)
+    fail(400, 'That is not a .glb model (glTF 2.0 binary)');
+  const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM uploads WHERE user_id = ? AND created > ?')
+    .bind(user.id, now() - HOUR).first('n');
+  if (recent >= LIMITS.modelsPerHour) fail(429, 'You have uploaded a lot of models this hour — try again later');
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const key = 'm:' + hash;
+  const existing = await env.MODELS.get(key, 'stream'); // same file uploaded before? keep it
+  if (existing) await existing.cancel(); else await env.MODELS.put(key, buf);
+  await env.DB.prepare('INSERT INTO uploads (hash, user_id, size, created) VALUES (?, ?, ?, ?)')
+    .bind(hash, user.id, buf.byteLength, now()).run();
+  return json({ file: hash }, 201);
+}
+
+async function getModel(env, hash) {
+  const body = await env.MODELS.get('m:' + hash, 'arrayBuffer');
+  if (!body) return new Response('Not found', { status: 404 });
+  return new Response(body, {
+    headers: { 'Content-Type': 'model/gltf-binary', 'Cache-Control': 'public, max-age=31536000, immutable' },
+  });
+}
+
 // ---------- moderation ----------
 
 async function modReports(env) {
@@ -346,6 +382,7 @@ async function route(req, env) {
 
   if (path === '/' || path === '/api') return json({ ok: true, service: 'voxee' });
   if ((m = path.match(/^\/api\/thumb\/([a-z0-9]{8})$/)) && M === 'GET') return getThumb(env, m[1]);
+  if ((m = path.match(/^\/api\/models\/([0-9a-f]{64})$/)) && M === 'GET') return getModel(env, m[1]);
 
   const user = await getUser(req, env);
 
@@ -353,6 +390,7 @@ async function route(req, env) {
     if (M === 'GET') return json({ user: pubUser(user) });
     if (M === 'POST') return setName(req, env, user);
   }
+  if (path === '/api/models' && M === 'POST') return uploadModel(req, env, user);
   if (path === '/api/projects') {
     if (M === 'GET') return listProjects(url, env, user);
     if (M === 'POST') return createProject(req, env, user);

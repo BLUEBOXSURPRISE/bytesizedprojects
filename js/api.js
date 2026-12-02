@@ -70,6 +70,22 @@ export function timeAgo(ms) {
   return 'just now';
 }
 export const thumbUrl = p => `${API}/api/thumb/${p.id}?v=${p.updated}`;
+export const modelUrl = file => `${API}/api/models/${file}`;
+
+// Uploads a .glb (File or ArrayBuffer). Returns its file id (SHA-256).
+export async function uploadModel(data) {
+  let r;
+  try {
+    r = await fetch(API + '/api/models', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + getKey(), 'Content-Type': 'model/gltf-binary' },
+      body: data,
+    });
+  } catch { throw new Error("Couldn't reach the Voxee server. Check your internet and try again."); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `Upload failed (${r.status})`);
+  return d.file;
+}
 
 export function card(p) {
   const img = p.has_thumb
@@ -88,7 +104,7 @@ export async function renderNav(active) {
   const el = document.getElementById('nav');
   if (!el) return;
   const link = (href, label, key) => `<a href="${href}" class="${navActive === key ? 'on' : ''}">${label}</a>`;
-  const base = `<a class="brand" href="/">Voxee <span>1.011</span></a>
+  const base = `<a class="brand" href="/">Voxee <span>1.021</span></a>
     ${link('/editor/', 'Editor', 'editor')}${link('/explore/', 'Explore', 'explore')}`;
   el.innerHTML = base + '<span class="grow"></span>';
   const u = await me();

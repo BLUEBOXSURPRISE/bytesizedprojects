@@ -32,8 +32,8 @@
 </main>
 
 <script type="module">
-import { createEngine } from '/js/engine.js';
-import { api, me, ensureName, renderNav, esc, qs, timeAgo, playLink } from '/js/api.js';
+import { createEngine, errorText } from '/js/engine.js';
+import { api, me, ensureName, renderNav, esc, qs, timeAgo, playLink, modelUrl } from '/js/api.js';
 
 renderNav('');
 const content = document.getElementById('content');
@@ -77,12 +77,16 @@ async function load() {
       ${project.mine ? '' : '<button class="btn danger" id="modDelBtn">Delete</button>'}
     </div>
     <details><summary class="dim" style="margin-top:18px;cursor:pointer">See the code</summary><pre id="code"></pre></details>`;
-  document.getElementById('code').textContent = project.code;
+  // show the code without the drawn particles' image data
+  document.getElementById('code').textContent = project.code
+    .replace(/^(#--- model \S+).*$/gm, '$1')
+    .replace(/^(#--- particle \S+) data:.*$/gm, '$1 (drawn)');
 
   const stage = document.getElementById('stage');
   const engine = createEngine(stage, {
+    modelUrl,
     onErrors(list) {
-      document.getElementById('errors').textContent = list.length ? 'This project has errors:\n' + list.map(e => `Line ${e.line}: ${e.message}`).join('\n') : '';
+      document.getElementById('errors').textContent = list.length ? 'This project has errors:\n' + list.map(errorText).join('\n') : '';
     },
   });
   engine.run(project.code);

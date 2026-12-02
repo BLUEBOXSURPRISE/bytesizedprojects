@@ -51,3 +51,12 @@ CREATE TABLE IF NOT EXISTS modlog (
   target  TEXT NOT NULL,
   created INTEGER NOT NULL
 );
+
+-- uploaded .glb models (the files live in KV, keyed by their SHA-256)
+CREATE TABLE IF NOT EXISTS uploads (
+  hash    TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  size    INTEGER NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS uploads_user ON uploads(user_id, created DESC);

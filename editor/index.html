@@ -15,6 +15,28 @@
   #fname { color: var(--dim); font: 12px ui-monospace, Menlo, monospace; }
   #sharebar { display: flex; gap: 6px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
   #title { flex: 1; min-width: 0; }
+  #tabs { display: flex; gap: 4px; padding: 6px 12px 0; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; }
+  #tabs button { flex: none; background: none; color: var(--dim); border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0;
+                 padding: 6px 12px; font: inherit; cursor: pointer; }
+  #tabs button:hover { color: var(--text); }
+  #tabs button.on { background: var(--panel2); color: var(--text); border-color: var(--line); margin-bottom: -1px; }
+  #tabs button.add { color: var(--gold); }
+  .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .pane[hidden] { display: none; }
+  #modelsPane, #particlesPane { padding: 14px; background: var(--panel2); overflow: auto; }
+  #modelsPane.drop { outline: 2px dashed var(--gold); outline-offset: -6px; }
+  .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 10px; }
+  .mcard { background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 8px; cursor: pointer; color: var(--text); font: inherit; text-align: center; }
+  .mcard:hover { border-color: var(--btn-line); }
+  .mcard.on { border-color: var(--gold); }
+  .mcard .pic { width: 100%; aspect-ratio: 1; border-radius: 6px; background: #1e2230; display: flex; align-items: center; justify-content: center;
+                font-size: 34px; color: var(--dim); overflow: hidden; }
+  .mcard .pic img { width: 100%; height: 100%; object-fit: contain; }
+  .mcard .nm { margin-top: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mcard.add { border-style: dashed; color: var(--gold); }
+  #modelbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 13px; background: var(--panel2); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  #modelbar[hidden] { display: none; }
+  #modelbar input.field { width: 70px; padding: 3px 6px; }
   #banner { padding: 6px 12px; font-size: 13px; background: #1d2234; border-bottom: 1px solid var(--line); }
   #banner:empty { display: none; }
   #code { flex: 1; resize: none; border: 0; outline: 0; padding: 14px; background: var(--panel2); color: #e8ecf8;
@@ -28,6 +50,19 @@
   details.ref code { color: var(--gold); }
   details.ref ul { margin: 6px 0; padding-left: 18px; }
   #view { flex: 1; }
+  /* particle painter */
+  #pwrap { display: flex; gap: 16px; flex-wrap: wrap; }
+  #plist { display: flex; flex-direction: column; gap: 4px; min-width: 140px; max-height: 340px; overflow: auto; }
+  #plist button { display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px;
+                  color: var(--text); font: inherit; padding: 4px 6px; cursor: pointer; }
+  #plist button:hover { background: var(--btn); }
+  #plist button.on { border-color: var(--gold); }
+  #plist img { width: 32px; height: 32px; image-rendering: pixelated; background: #0d0f16; border-radius: 4px; }
+  #pgrid { width: 288px; height: 288px; image-rendering: pixelated; cursor: crosshair; touch-action: none; border-radius: 6px; }
+  #ppal { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; max-width: 288px; align-items: center; }
+  #ppal .sw { width: 22px; height: 22px; border-radius: 5px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+  #ppal .sw.on { border-color: #fff; }
+  #ppal input[type=color] { width: 30px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
   @media (max-width: 800px) {
     #app { flex-direction: column; }
     #left { width: auto; min-width: 0; height: 55%; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -53,16 +88,57 @@
         <option value="/examples/coins.vx">coins.vx</option>
         <option value="/examples/gravity.vx">gravity.vx</option>
         <option value="/examples/buttons.vx">buttons.vx</option>
+        <option value="/examples/effects.vx">effects.vx</option>
       </select>
       <span id="fname">untitled.vx</span>
       <input id="file" type="file" accept=".vx" hidden>
+      <input id="glb" type="file" accept=".glb" hidden>
     </div>
     <div id="sharebar">
       <input class="field" id="title" placeholder="Project title" maxlength="60">
       <button class="btn primary" id="shareBtn">Share</button>
     </div>
     <div id="banner"></div>
-    <textarea id="code" spellcheck="false"></textarea>
+    <div id="tabs"></div>
+    <div class="pane" id="codePane">
+      <div id="modelbar">
+        <b id="mlabel"></b>
+        <span class="dim" id="mhint"></span>
+        <span style="flex:1"></span>
+        <span id="mtools">
+          <label>Size <input class="field" id="msize" type="number" min="0.1" max="100" step="0.1"></label>
+          <button class="btn" id="mrename">Rename</button>
+          <button class="btn danger" id="mremove">Remove</button>
+        </span>
+      </div>
+      <textarea id="code" spellcheck="false"></textarea>
+    </div>
+    <div class="pane" id="modelsPane" hidden>
+      <div class="dim">Pick what to code, like sprites in Scratch. Each model has its own code. Add .glb models with the + card or drop them here.</div>
+      <div class="mgrid" id="mgrid"></div>
+    </div>
+    <div class="pane" id="particlesPane" hidden>
+      <div class="dim" style="margin-bottom:12px">Draw particles here, then use one with <code>particleproperties(tag/effect/name)</code>, like <code>particleproperties(1/sparkle/star)</code>.</div>
+      <div id="pwrap">
+        <div>
+          <div id="plist"></div>
+          <button class="btn" id="pnew" style="margin-top:6px">+ New particle</button>
+        </div>
+        <div>
+          <canvas id="pgrid" width="288" height="288"></canvas>
+          <div id="ppal"></div>
+          <div class="row" style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;max-width:288px">
+            <input class="field" id="pname" placeholder="name, like star" maxlength="20" style="flex:1;min-width:0">
+            <button class="btn primary" id="psave">Save</button>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button class="btn" id="pclear">Clear</button>
+            <button class="btn danger" id="pdel">Delete</button>
+          </div>
+        </div>
+      </div>
+      <p class="dim" style="margin-top:16px">Effects: fire, smoke, explosion, sparkle, confetti, rain, snow, bubbles, magic, dust.</p>
+    </div>
     <div id="errors"></div>
     <div id="ok">Running ✓</div>
     <details class="ref">
@@ -72,6 +148,7 @@
         <li><code>setpointproperty X(0)Y(0)Z(0)</code> — moves the last mesh; <code>setpointproperty(tag) X()...</code> targets a tag. Empty <code>()</code> = 0</li>
         <li><code>oneventinputproperties(KEY) ...</code> — runs the commands after it (same line or indented below) once per key press. Keys: A–Z, 0–9, SPACE, UP, DOWN, LEFT, RIGHT</li>
         <li><code>motionproperties(tag/axis/amount)</code> — moves a mesh along X, Y or Z</li>
+        <li><code>animationproperties(tag/axis/amount/seconds)</code> — glides a mesh smoothly that far over that many seconds, like a door or a moving platform. Things standing on it ride along</li>
         <li><code>eventfireproperties(touching/tag) ...</code> — runs the commands after it when that mesh starts touching any other mesh. <code>(touching/tag/othertag)</code> only counts that one other mesh</li>
         <li><code>setgravityproperties(tag/intensity)</code> — the mesh falls (9.8 ≈ Earth, 0 = off) and lands on the floor or on interactable meshes. Moving it up on Y then becomes a jump that height</li>
         <li><code>meshtagproperties(interactable/tag)</code> — makes a mesh solid: things can't move through it and can stand on it</li>
@@ -80,6 +157,10 @@
         <li><code>fireactionproperties(hide/tag)</code> / <code>(show/tag)</code> — hidden meshes vanish and can't be touched</li>
         <li><code>createelementproperties(tag/box/label)</code> — an on-screen button. Place it with <code>setpointproperty(tag) X(50)Y(90)</code>: percent across and down the screen</li>
         <li><code>fireactionproperties(element/tag) ...</code> — runs the commands after it when that button is clicked or tapped. <code>fireactionproperties(hide/tag)</code> and <code>(show/tag)</code> work on buttons too</li>
+        <li><code>particleproperties(tag/effect)</code> — effects: fire, smoke, explosion, sparkle, confetti, rain, snow, bubbles, magic, dust. Fire, smoke, rain, snow, bubbles and magic keep going; the rest are one burst.
+          <code>(tag/effect/colour)</code> recolours it, <code>(tag/effect/name)</code> uses a particle you drew in the 🎨 Particles tab. <code>(tag/off)</code> stops a mesh's effects, <code>(tag/fire/off)</code> stops just one</li>
+        <li><b>Models:</b> add .glb files in the <b>📦 Models</b> tab. Each model has its own code (pick it there), and commands there work on that model without a tag:
+          <code>motionproperties(X/5)</code>, <code>setgravityproperties(9.8)</code>, <code>eventfireproperties(touching) ...</code>. Other code uses the model's name like a tag: <code>motionproperties(car/X/5)</code></li>
         <li><code># comment</code> — ignored</li>
       </ul>
     </details>
@@ -94,9 +175,10 @@
   <div class="row"><a class="btn primary" id="openLink" href="#">Open project page</a><button class="btn" id="closeBtn">Keep editing</button></div>
 </dialog>
 
+
 <script type="module">
-import { createEngine } from '/js/engine.js';
-import { api, ensureName, renderNav, esc, qs, playLink } from '/js/api.js';
+import { createEngine, splitProject, joinProject, errorText, primeModel, modelThumb, NAME_RE } from '/js/engine.js';
+import { api, ensureName, renderNav, esc, qs, playLink, modelUrl, uploadModel } from '/js/api.js';
 
 renderNav('editor');
 
@@ -115,30 +197,89 @@ oneventinputproperties(A) motionproperties(1/Z/-5)
 oneventinputproperties(D) motionproperties(1/Z/5)
 
 # touching the coin collects it
-eventfireproperties(touching/2) fireactionproperties(hide/2)
+eventfireproperties(touching/2) fireactionproperties(hide/2) particleproperties(2/sparkle)
 `;
 
 const $ = id => document.getElementById(id);
 const codeEl = $('code'), titleEl = $('title'), bannerEl = $('banner'), shareBtn = $('shareBtn');
 
 const engine = createEngine($('view'), {
+  modelUrl,
   onErrors(list) {
-    $('errors').textContent = list.map(e => `Line ${e.line}: ${e.message}`).join('\n');
+    $('errors').textContent = list.map(errorText).join('\n');
     $('ok').style.display = list.length ? 'none' : '';
   },
 });
 
+// proj = { world, models: [{name, size, file, code}], particles: [{name, data}] }
+// tab = -1 for the world code, otherwise the index of a model; view = which pane is showing
+let proj = splitProject(''), tab = -1, view = 'code';
+let painterReady = false; // the particle painter has been set up for this project
 // cloud = the shared project this editor is working on, if any
 let cloud = null, dirty = false;
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const fullText = () => joinProject(proj);
 
 function run() {
-  engine.run(codeEl.value);
-  if (!cloud) { store('voxee-code', codeEl.value); store('voxee-title', titleEl.value); }
+  const text = fullText();
+  engine.run(text);
+  if (!cloud) { store('voxee-code', text); store('voxee-title', titleEl.value); }
 }
 function setBanner(html) { bannerEl.innerHTML = html; }
 function updateShareBtn() { shareBtn.textContent = cloud?.mine ? 'Update' : 'Share'; }
+
+// ---------- tabs: Code / Models / Particles ----------
+function renderTabs() {
+  const m = proj.models[tab];
+  const views = [['code', `📝 Code · ${m ? esc(m.name) : 'World'}`], ['models', `📦 Models (${proj.models.length})`],
+                 ['particles', `🎨 Particles (${proj.particles.length})`]];
+  $('tabs').innerHTML = views.map(([v, label]) => `<button data-view="${v}" class="${view === v ? 'on' : ''}">${label}</button>`).join('');
+  $('tabs').querySelectorAll('[data-view]').forEach(b => b.onclick = () => showView(b.dataset.view));
+  $('mlabel').textContent = m ? `📦 ${m.name}` : '🌍 World';
+  $('mhint').textContent = m ? 'Commands here move this model, so no tag needed.' : 'Make meshes, buttons and the rules of the game.';
+  $('mtools').hidden = !m;
+  if (m) $('msize').value = m.size;
+}
+function showView(v) {
+  view = v;
+  $('codePane').hidden = v !== 'code';
+  $('modelsPane').hidden = v !== 'models';
+  $('particlesPane').hidden = v !== 'particles';
+  if (v === 'models') renderModels();
+  if (v === 'particles') openPainter();
+  renderTabs();
+}
+function showTab(i) {
+  tab = i >= 0 && i < proj.models.length ? i : -1;
+  codeEl.value = tab === -1 ? proj.world : proj.models[tab].code;
+  codeEl.scrollTop = 0;
+  showView('code');
+}
+// the sprite list: World + a card per model + an add card
+const thumbs = new Map();
+function renderModels() {
+  const card = (i, pic, name) => `<button class="mcard ${tab === i ? 'on' : ''}" data-i="${i}"><div class="pic">${pic}</div><div class="nm">${esc(name)}</div></button>`;
+  $('mgrid').innerHTML = card(-1, '🌍', 'World') +
+    proj.models.map((m, i) => card(i, thumbs.has(m.file) ? `<img src="${thumbs.get(m.file)}" alt="">` : '📦', m.name)).join('') +
+    `<button class="mcard add" id="addModel"><div class="pic">＋</div><div class="nm">Add model</div></button>`;
+  $('mgrid').querySelectorAll('[data-i]').forEach(b => b.onclick = () => showTab(Number(b.dataset.i)));
+  $('addModel').onclick = () => $('glb').click();
+  for (const m of proj.models) {
+    if (thumbs.has(m.file)) continue;
+    thumbs.set(m.file, null);
+    modelThumb(m.file, modelUrl).then(url => { thumbs.set(m.file, url); if (view === 'models') renderModels(); },
+                                      () => thumbs.delete(m.file));
+  }
+}
+function setProject(text) {
+  proj = splitProject(text);
+  tab = -1;
+  codeEl.value = proj.world;
+  painterReady = false;
+  showView(view);
+}
+const changed = () => { dirty = true; run(); };
 
 // ---------- start: a shared project (?p=id) or the local draft ----------
 const pid = qs('p');
@@ -146,7 +287,7 @@ if (pid) {
   setBanner('Loading project…');
   try {
     const { project } = await api(`/api/projects/${encodeURIComponent(pid)}`);
-    codeEl.value = project.code;
+    setProject(project.code);
     if (project.mine) {
       cloud = { id: project.id, mine: true };
       titleEl.value = project.title;
@@ -158,22 +299,170 @@ if (pid) {
     }
   } catch (e) {
     setBanner(`<span class="err">${esc(e.message)}</span> — opened your local draft instead.`);
-    codeEl.value = read('voxee-code') ?? DEFAULT_CODE;
+    setProject(read('voxee-code') ?? DEFAULT_CODE);
   }
 } else {
-  codeEl.value = read('voxee-code') ?? read('3dlang-code') ?? DEFAULT_CODE;
+  setProject(read('voxee-code') ?? read('3dlang-code') ?? DEFAULT_CODE);
   titleEl.value = read('voxee-title') || '';
 }
 updateShareBtn();
 run();
 
 let timer;
-codeEl.addEventListener('input', () => { dirty = true; clearTimeout(timer); timer = setTimeout(run, 300); });
+codeEl.addEventListener('input', () => {
+  if (tab === -1) proj.world = codeEl.value; else proj.models[tab].code = codeEl.value;
+  dirty = true; clearTimeout(timer); timer = setTimeout(run, 300);
+});
 titleEl.addEventListener('input', () => { dirty = true; if (!cloud) store('voxee-title', titleEl.value); });
 codeEl.addEventListener('keydown', e => {
   if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); }
 });
 addEventListener('beforeunload', e => { if (cloud && dirty) e.preventDefault(); });
+
+// ---------- models ----------
+function uniqueName(base, skip = -1) {
+  base = base.replace(/\.glb$/i, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 17) || 'model';
+  const taken = n => proj.models.some((m, i) => i !== skip && m.name.toLowerCase() === n.toLowerCase());
+  let name = base, k = 2;
+  while (taken(name)) name = base + (k++);
+  return name;
+}
+$('glb').addEventListener('change', async () => {
+  const f = $('glb').files[0];
+  $('glb').value = '';
+  if (!f) return;
+  if (!f.name.toLowerCase().endsWith('.glb')) return alert('Models need to be .glb files. Blender can export them: File → Export → glTF 2.0, format "glTF Binary".');
+  if (f.size > 10_000_000) return alert('Models can be up to 10 MB.');
+  if (!(await ensureName())) return;
+  setBanner(`Uploading ${esc(f.name)}…`);
+  try {
+    const buf = await f.arrayBuffer();
+    const file = await uploadModel(buf);
+    primeModel(file, buf);
+    const name = uniqueName(f.name);
+    proj.models.push({ name, size: 1, file,
+      code: `# ${name}'s own code. Commands here move ${name}, so no tag needed.\n# Other code can use ${name} like a tag: motionproperties(${name}/X/5)\nsetpointproperty X(0)Y(0.5)Z(0)\n` });
+    setBanner(cloud?.mine ? `Editing your project. Press Update to save changes.` : '');
+    showTab(proj.models.length - 1);
+    changed();
+  } catch (e) { setBanner(`<span class="err">${esc(e.message)}</span>`); }
+});
+$('msize').addEventListener('change', () => {
+  const m = proj.models[tab]; if (!m) return;
+  const v = Math.min(100, Math.max(0.1, Number($('msize').value) || 1));
+  m.size = Math.round(v * 100) / 100; $('msize').value = m.size;
+  changed();
+});
+$('mrename').addEventListener('click', () => {
+  const m = proj.models[tab]; if (!m) return;
+  const n = (prompt('New name (letters, numbers, _ or -). Code that uses the old name needs changing too.', m.name) || '').trim();
+  if (!n || n === m.name) return;
+  if (!NAME_RE.test(n)) return alert('Names are up to 20 letters, numbers, _ or -');
+  if (proj.models.some((o, i) => i !== tab && o.name.toLowerCase() === n.toLowerCase())) return alert('Another model already has that name');
+  m.name = n; renderTabs(); changed();
+});
+$('mremove').addEventListener('click', () => {
+  const m = proj.models[tab]; if (!m) return;
+  if (!confirm(`Remove the model "${m.name}" and its code?`)) return;
+  proj.models.splice(tab, 1); tab = -1; codeEl.value = proj.world; showView('models'); changed();
+});
+
+// ---------- particle painter: 16×16 pixels ----------
+const N = 16, CELL = 288 / N;
+const PALETTE = ['#ffffff', '#c0c4d0', '#6a7088', '#000000', '#ff4d4d', '#ff9a3c', '#ffd23f', '#7ee06b', '#3bceac', '#4d96ff', '#9b5cff', '#ff6fb5'];
+let pixels = Array(N * N).fill(null), pen = PALETTE[0], editing = null;
+const pg = $('pgrid'), pctx = pg.getContext('2d');
+function drawGrid() {
+  pctx.fillStyle = '#0d0f16'; pctx.fillRect(0, 0, 288, 288);
+  for (let i = 0; i < N * N; i++) {
+    const x = (i % N) * CELL, y = Math.floor(i / N) * CELL;
+    if (pixels[i]) { pctx.fillStyle = pixels[i]; pctx.fillRect(x, y, CELL, CELL); }
+    else if ((i % N + Math.floor(i / N)) % 2) { pctx.fillStyle = '#141824'; pctx.fillRect(x, y, CELL, CELL); }
+  }
+}
+function renderPalette() {
+  $('ppal').innerHTML = PALETTE.map(c => `<button class="sw ${pen === c ? 'on' : ''}" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('') +
+    `<button class="sw ${pen === null ? 'on' : ''}" data-c="" title="Eraser" style="background:repeating-conic-gradient(#555 0 25%,#222 0 50%) 0 0/8px 8px"></button>` +
+    `<input type="color" id="pcustom" value="${pen && !PALETTE.includes(pen) ? pen : '#ffaa00'}" title="Any colour">`;
+  $('ppal').querySelectorAll('.sw').forEach(b => b.onclick = () => { pen = b.dataset.c || null; renderPalette(); });
+  $('pcustom').oninput = e => { pen = e.target.value; $('ppal').querySelectorAll('.sw').forEach(b => b.classList.remove('on')); };
+}
+let painting = false;
+function paintAt(e) {
+  const r = pg.getBoundingClientRect();
+  const cx = Math.floor((e.clientX - r.left) / r.width * N), cy = Math.floor((e.clientY - r.top) / r.height * N);
+  if (cx < 0 || cy < 0 || cx >= N || cy >= N) return;
+  pixels[cy * N + cx] = pen;
+  drawGrid();
+}
+pg.addEventListener('pointerdown', e => { painting = true; pg.setPointerCapture(e.pointerId); paintAt(e); });
+pg.addEventListener('pointermove', e => { if (painting) paintAt(e); });
+pg.addEventListener('pointerup', () => { painting = false; });
+function toPng() {
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d');
+  pixels.forEach((p, i) => { if (p) { g.fillStyle = p; g.fillRect(i % N, Math.floor(i / N), 1, 1); } });
+  return c.toDataURL('image/png');
+}
+function fromPng(data) {
+  return new Promise(ok => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = N;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, N, N);
+      const d = g.getImageData(0, 0, N, N).data;
+      ok(Array.from({ length: N * N }, (_, i) => d[i * 4 + 3] < 20 ? null :
+        '#' + [0, 1, 2].map(k => d[i * 4 + k].toString(16).padStart(2, '0')).join('')));
+    };
+    img.onerror = () => ok(Array(N * N).fill(null));
+    img.src = data;
+  });
+}
+function renderPList() {
+  $('plist').innerHTML = proj.particles.length
+    ? proj.particles.map((q, i) => `<button data-i="${i}" class="${editing === q.name ? 'on' : ''}"><img src="${q.data}" alt="">${esc(q.name)}</button>`).join('')
+    : '<span class="dim">None yet. Draw one!</span>';
+  $('plist').querySelectorAll('[data-i]').forEach(b => b.onclick = () => editParticle(proj.particles[b.dataset.i]));
+}
+async function editParticle(q) {
+  editing = q ? q.name : null;
+  $('pname').value = q ? q.name : '';
+  pixels = q ? await fromPng(q.data) : Array(N * N).fill(null);
+  drawGrid(); renderPList();
+}
+function openPainter() {
+  if (painterReady) return renderPList();
+  painterReady = true;
+  renderPalette();
+  editParticle(proj.particles[0] || null);
+}
+$('pnew').onclick = () => editParticle(null);
+$('pclear').onclick = () => { pixels.fill(null); drawGrid(); };
+$('psave').onclick = () => {
+  const name = $('pname').value.trim();
+  if (!NAME_RE.test(name)) return alert('Give it a name: up to 20 letters, numbers, _ or -');
+  if (!pixels.some(Boolean)) return alert('Draw something first!');
+  const data = toPng();
+  const find = n => n === null ? -1 : proj.particles.findIndex(q => q.name === n);
+  const clash = find(name);
+  if (clash !== -1 && clash !== find(editing)) {
+    if (!confirm(`Replace the particle "${name}"?`)) return;
+    proj.particles.splice(clash, 1);
+  }
+  const i = find(editing);
+  if (i === -1) {
+    if (proj.particles.length >= 20) return alert('A project can have up to 20 drawn particles');
+    proj.particles.push({ name, data });
+  } else proj.particles[i] = { name, data };
+  editing = name;
+  renderPList(); renderTabs(); changed();
+};
+$('pdel').onclick = () => {
+  if (!editing) return;
+  if (!confirm(`Delete the particle "${editing}"?`)) return;
+  proj.particles = proj.particles.filter(q => q.name !== editing);
+  editParticle(proj.particles[0] || null); renderTabs(); changed();
+};
 
 // ---------- share ----------
 shareBtn.addEventListener('click', async () => {
@@ -190,13 +479,14 @@ shareBtn.addEventListener('click', async () => {
   shareBtn.textContent = cloud?.mine ? 'Updating…' : 'Sharing…';
   try {
     const thumb = engine.capture();
+    const code = fullText();
     let id;
     if (cloud?.mine) {
-      await api(`/api/projects/${cloud.id}`, { method: 'PUT', body: { title, code: codeEl.value, thumb } });
+      await api(`/api/projects/${cloud.id}`, { method: 'PUT', body: { title, code, thumb } });
       id = cloud.id;
       $('sharedTitle').textContent = 'Updated!';
     } else {
-      ({ id } = await api('/api/projects', { method: 'POST', body: { title, code: codeEl.value, thumb, remix_of: cloud?.id } }));
+      ({ id } = await api('/api/projects', { method: 'POST', body: { title, code, thumb, remix_of: cloud?.id } }));
       cloud = { id, mine: true };
       history.replaceState(null, '', `/editor/?p=${id}`);
       $('sharedTitle').textContent = 'Shared!';
@@ -220,7 +510,7 @@ $('copyBtn').addEventListener('click', async () => {
 });
 $('closeBtn').addEventListener('click', () => $('shared').close());
 
-// ---------- new / .vx files ----------
+// ---------- new / .vx files (models and drawn particles are saved inside the .vx) ----------
 const fnameEl = $('fname'), fileEl = $('file');
 let fileName = read('voxee-name') || 'untitled.vx';
 fnameEl.textContent = fileName;
@@ -239,14 +529,14 @@ function detach() {
 }
 function loadText(text, name, title = '') {
   detach();
-  codeEl.value = text;
+  setProject(text);
   titleEl.value = title;
   setName(name);
   dirty = false;
   run();
 }
 $('newBtn').addEventListener('click', () => {
-  if (codeEl.value.trim() && !confirm('Start a new project? Save first if you want to keep this one.')) return;
+  if (fullText().trim() && !confirm('Start a new project? Save first if you want to keep this one.')) return;
   loadText('# my Voxee game\n', 'untitled.vx');
 });
 async function loadFile(file) {
@@ -267,7 +557,7 @@ $('examples').addEventListener('change', async e => {
   } catch { alert('Could not load that example.'); }
 });
 $('saveBtn').addEventListener('click', async () => {
-  const blob = new Blob([codeEl.value], { type: 'text/plain' });
+  const blob = new Blob([fullText()], { type: 'text/plain' });
   if (window.showSaveFilePicker) {
     try {
       const h = await showSaveFilePicker({ suggestedName: fileName,
@@ -285,9 +575,23 @@ addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('saveBtn').click(); }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); fileEl.click(); }
 });
+const mp = $('modelsPane');
+mp.addEventListener('dragover', e => { e.preventDefault(); mp.classList.add('drop'); });
+mp.addEventListener('dragleave', () => mp.classList.remove('drop'));
+mp.addEventListener('drop', e => {
+  e.preventDefault(); mp.classList.remove('drop');
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  const dt = new DataTransfer(); dt.items.add(f); $('glb').files = dt.files; $('glb').dispatchEvent(new Event('change'));
+});
 codeEl.addEventListener('dragover', e => { e.preventDefault(); codeEl.classList.add('drop'); });
 codeEl.addEventListener('dragleave', () => codeEl.classList.remove('drop'));
-codeEl.addEventListener('drop', e => { e.preventDefault(); codeEl.classList.remove('drop'); loadFile(e.dataTransfer.files[0]); });
+codeEl.addEventListener('drop', e => {
+  e.preventDefault(); codeEl.classList.remove('drop');
+  const f = e.dataTransfer.files[0];
+  if (f && f.name.toLowerCase().endsWith('.glb')) {
+    const dt = new DataTransfer(); dt.items.add(f); $('glb').files = dt.files; $('glb').dispatchEvent(new Event('change'));
+  } else loadFile(f);
+});
 </script>
 </body>
 </html>
